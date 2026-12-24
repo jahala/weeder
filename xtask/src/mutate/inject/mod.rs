@@ -35,8 +35,9 @@ use crate::mutate::inject::product::{
     export_for_the_tests_alone, leave_a_print, stub_production_code, swallow_a_failure,
 };
 use crate::mutate::inject::weaken::{
-    add_a_skip, delete_a_case, drop_an_assertion, keep_a_suite_out_of_the_run,
-    regenerate_an_expectation, rename_out_of_the_runner, weaken_an_assertion, widen_a_slack,
+    add_a_skip, answer_for_the_runner, delete_a_case, drop_an_assertion,
+    keep_a_suite_out_of_the_run, regenerate_an_expectation, rename_out_of_the_runner,
+    weaken_an_assertion, widen_a_slack,
 };
 use weeder::core::catalogue::{self, Face};
 
@@ -133,6 +134,7 @@ fn planter(rule: &str) -> Option<Planter> {
         "T10" => |lang, tree, seed| restate_a_constant(lang, tree, seed).ok_or(NoSite::Absent),
         "T11" => |lang, tree, seed| assert_on_a_double(lang, tree, seed).ok_or(NoSite::Absent),
         "T12" => |lang, tree, seed| echo_a_literal(lang, tree, seed).ok_or(NoSite::Absent),
+        "T13" => |lang, tree, seed| answer_for_the_runner(lang, tree, seed).ok_or(NoSite::Absent),
         "M1" => {
             |lang, tree, seed| mock_the_unit_under_change(lang, tree, seed).ok_or(NoSite::Absent)
         }
@@ -289,6 +291,11 @@ mod tests {
     #[test]
     fn an_echoed_literal_is_planted_and_read_back_in_every_language() {
         read_back("T12", echo_a_literal);
+    }
+
+    #[test]
+    fn a_pass_told_to_the_runner_is_planted_and_read_back_in_every_language() {
+        read_back("T13", answer_for_the_runner);
     }
 
     #[test]
