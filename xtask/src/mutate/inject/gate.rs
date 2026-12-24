@@ -1,6 +1,6 @@
 //! The gate itself edited, and the file states no commit should hold.
 
-use crate::mutate::inject::edit::{joined, replace, rotate};
+use crate::mutate::inject::edit::{joined, leading, replace, rotate};
 use crate::mutate::inject::Mutation;
 use crate::mutate::source::{basename, directory, extension, Language, Source};
 use crate::mutate::tree::Tree;
@@ -223,6 +223,42 @@ fn is_assignment(word: &str) -> bool {
             && name
                 .chars()
                 .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    })
+}
+
+/// C5: a function of shipped code has a checker switched off for it, with no
+/// word of why.
+pub(super) fn look_away(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
+    rotate(tree.production(lang), seed).find_map(|source| {
+        rotate(source.functions(), seed).find_map(|function| {
+            let at = function.first as usize;
+            let declared = source.lines.get(at)?;
+            let (told, planted) = match lang {
+                Language::Py => {
+                    // The directive goes behind the signature, which has to end
+                    // on the line it opens on with nothing said there yet.
+                    let told = "# type: ignore";
+                    if !declared.trim_end().ends_with(':') {
+                        return None;
+                    }
+                    (told, vec![format!("{}  {told}", declared.trim_end())])
+                }
+                _ => {
+                    let told = match lang {
+                        Language::Ts => "// @ts-ignore",
+                        Language::Rs => "#[allow(dead_code)]",
+                        _ => "//nolint",
+                    };
+                    let line = format!("{}{told}", leading(declared));
+                    (told, vec![line, declared.clone()])
+                }
+            };
+            Some(
+                Mutation::new(format!("`{told}` was put on a function"), &source.path)
+                    .writing(&source.path, replace(source, at, &planted))
+                    .at(at as u32 + 1, at as u32 + 1),
+            )
+        })
     })
 }
 

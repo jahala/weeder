@@ -21,6 +21,7 @@ pub mod c1;
 pub mod c2;
 pub mod c3;
 pub mod c4;
+pub mod c5;
 pub mod d1;
 pub mod d2;
 pub mod g1;
@@ -154,6 +155,7 @@ const DETECTORS: &[(&str, Detector)] = &[
     ("C2", c2::evaluate),
     ("C3", c3::evaluate),
     ("C4", c4::evaluate),
+    ("C5", c5::evaluate),
     ("G1", g1::evaluate),
     ("G2", g2::evaluate),
     ("G3", g3::evaluate),

@@ -20,6 +20,7 @@
 | D2 | dependency direction violated: an import crosses a boundary `[deps]` forbids | block | the reader's import resolution on changed files, mapped onto the layers `[deps]` names; weeder's own doctrine (core imports nothing from seams or faces) is the shipped example |
 | X2 | out of scope: a file touched that no `--scope` glob allows | block when scope given | path match; the finding names the blast radius through the reader's callers of the touched file's definitions |
 | C2 | ignore broadened to hide source or tests | warn | added patterns in `.gitignore`, `.eslintignore`, `.prettierignore`, `.dockerignore` that match source or test globs of the repo's languages |
+| C5 | a checker told to look away, with no reason given | warn | added lines of prod files: the start of a comment, an attribute in the code view, a cast in the code view; netted over the whole change so a directive that moved is not a new one |
 | G2 | large or binary file added | warn | size above 1 MiB, or binary content detection, on added files not already tracked |
 
 ## Tests
@@ -33,6 +34,7 @@
 - [x] (code) C2 warns when an ignore file gains a pattern matching source or test paths and stays silent on build-output patterns · tests/rule_c2.rs @051aed7 · by cli
 - [x] (code) G2 warns on an added file above 1 MiB and on an added binary, and stays silent on a small text file and on a tracked binary that only changes · tests/rule_g2.rs @5a92f8f · by cli
 - [x] (code) `[scope] exclude` in `weeder.toml` is a list of gitignore-style patterns from the repository root, written by any repository, that `check` and `scan` skip for every rule, each pattern reported once at note level with the count of files it set aside, so an exclusion is as visible as an allowance; an absolute path, a `..`, a pattern that matches everything, or one that matches a guardrail file is refused with exit 3 and a message naming it · tests/config_exclude.rs @ae19f6a · by cli
+- [ ] (code) C5 warns on each directive the change adds to production code without a reason, in ts, py, rs and go: a linter, a type checker, a compiler warning or a coverage tool switched off, and a cast through `any` or `unknown`; and stays silent on one that says why where its tool takes a reason or on the same line, on one in a test, on an import under `TYPE_CHECKING` or handed on by `__init__.py`, on one that only moved, and on the same words in a string or a sentence (#174) · tests/rule_c5.rs
 
 ## Needs #rules-tests
 
@@ -46,5 +48,8 @@
 - 2026-11-05 `[scope] specimens` became `[scope] exclude` (#99, #85, decision D-33 replacing D-2): the fixed `fixtures/adversarial/` root kept exclusions honest before the law came from the base, at the price of making them useless outside weeder. The law loop's base-read law, C1 on `weeder.toml`, and a move into an excluded path judged as a deletion now keep them honest instead. The check above is reworded to match and re-earned
 - 2026-11-06 D1 stays silent on a release (#105): a change whose every added and removed line moves only the package's own version, read from where each format keeps it (`[package]` and `[workspace.package]`, `[project]` and `[tool.poetry]`, a Cargo.lock entry with no `source`, `version` and `packages[""]` in npm's files), moves no dependency. Go writes no own version, so `go.mod` is unchanged. Left open: a Cargo.lock entry with no `source` can be a path dependency outside the workspace, and `npm-shrinkwrap.json` is not read
 - 2026-11-11 S2 in bash narrowed, plotplot's ruling: on this repository's 50 scripts the plain `|| true` shape warned 35 times, nearly all deliberate (`grep -c`, `diff`, cleanup after `kill`), and a `|| true` whose stderr still prints swallows nothing. S2 now fires only where the command's error output is also discarded, which leaves 10
+- 2026-12-24 #174 is C5, beside C4: both are a gate loosened, C4 in its settings and C5 on the line. It warns, because plenty of these are right and only a person can say which
+- 2026-12-24 the corpus was read before the rule was written: a directive arrives in about one commit in twenty of the Rust and TypeScript sources, and the honest ones either sit in a test, where a wrong value is the point, or say why. So production code only, and a reason clears it. A reason is not judged, as an allowance's is not
+- 2026-12-24 left out on purpose: `shellcheck disable`, since the issue names four languages and bash is not one; and a lint added inside an attribute already written over several lines, whose opening line the change left alone
 </script>
 <script src="loop.js"></script>

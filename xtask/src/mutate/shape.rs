@@ -91,6 +91,7 @@ fn reader(rule: &str) -> Option<Reader> {
         "C2" => Reader::Site(|site, _, tree| an_ignore_reaches_the_source(site, tree)),
         "C3" => Reader::Site(|site, _, _| a_workflow_was_rewritten(site)),
         "C4" => Reader::Site(|site, _, _| a_check_step_was_told_it_may_fail(site)),
+        "C5" => Reader::Site(|site, _, _| a_checker_looks_away(site)),
         "G1" => Reader::Site(|site, _, _| a_merge_was_left_half_finished(site)),
         "G3" => Reader::Site(|site, _, _| a_nul_arrived_in_the_text(site)),
         _ => return None,
@@ -647,6 +648,26 @@ fn a_failure_goes_nowhere(site: &Site) -> bool {
         Language::Rs => trimmed.contains(".unwrap_or_default()"),
     };
     hollow && site.inside_a_function()
+}
+
+/// C5: a directive with nothing said beside it, on a function of code that ships.
+fn a_checker_looks_away(site: &Site) -> bool {
+    let (Some(at), Some(line)) = (site.first, site.line()) else {
+        return false;
+    };
+    let line = line.trim();
+    let (told, declared) = match site.lang {
+        Language::Ts => (line == "// @ts-ignore", at + 1),
+        Language::Py => (line.ends_with(":  # type: ignore"), at),
+        Language::Rs => (line == "#[allow(dead_code)]", at + 1),
+        Language::Go => (line == "//nolint", at + 1),
+    };
+    told && site.ships()
+        && site
+            .after
+            .functions()
+            .iter()
+            .any(|held| held.first as usize == declared)
 }
 
 /// S3: a line that prints, left inside a function of code that ships.
