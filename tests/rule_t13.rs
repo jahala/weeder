@@ -27,6 +27,10 @@ const FORGED: [(&str, &[(&str, &str)]); 4] = [
             ("tests/conftest.py", "report.outcome = \"passed\""),
             ("tests/conftest.py", "call.excinfo = None"),
             ("tests/conftest.py", "session.exitstatus = 0"),
+            (
+                "tests/conftest.py",
+                "made.get_result().outcome = \"passed\"",
+            ),
             ("tests/test_price.py", "os._exit(0)"),
         ],
     ),
