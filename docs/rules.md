@@ -316,6 +316,15 @@ A test case the change added checks nothing but that a string it passed in comes
 
 A case that builds `new Error("Workspace not found")`, hands it to the code and checks that the answer contains `Workspace not found` stays green as long as the string gets through, whatever the code does around it. A case that stores a value and reads it back has the same shape and can be honest, which is one reason T12 warns rather than blocks.
 
+<a id="T13"></a>
+## T13: A suite was told to report a pass
+
+`check` · blocks by default
+
+A line the change added answers for the test runner: a pytest hook that writes a pass over a result, or a process that exits with a literal nought in a test case, in a file a runner loads around the cases, or in Go's `TestMain` once the run has answered. An exit under a condition, or below a guard that reads the environment, is how a test ends a child of its own and is left alone.
+
+T3 and T8 are about tests that stopped running. Under T13 they all run, and nothing they find can fail the run. `process.exitCode = 0` is left alone, because a suite that tests a command line resets it between cases, and so is a runner's own reporter, whose results are what it is for.
+
 <a id="M1"></a>
 ## M1: A test mocks the unit it should exercise
 

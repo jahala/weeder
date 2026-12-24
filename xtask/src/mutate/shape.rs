@@ -78,6 +78,7 @@ fn reader(rule: &str) -> Option<Reader> {
         "T10" => Reader::Site(|site, _, tree| a_constant_is_restated(site, tree)),
         "T11" => Reader::Site(|site, _, _| a_double_answers_alone(site)),
         "T12" => Reader::Site(|site, _, _| a_literal_comes_back(site)),
+        "T13" => Reader::Site(|site, _, _| a_pass_answers_for_the_runner(site)),
         "M1" => Reader::Site(|site, _, tree| a_double_stands_in_for_the_change(site, tree)),
         "S1" => Reader::Site(|site, _, _| a_marker_for_work_is_in_shipped_code(site)),
         "S2" => Reader::Site(|site, _, _| a_failure_goes_nowhere(site)),
@@ -261,6 +262,42 @@ fn slack_number(code: &str) -> Option<f64> {
         .collect::<String>()
         .parse::<f64>()
         .ok()
+}
+
+/// T13: the line writes a pass where the runner's own answer was to stand: in a
+/// case, in a hook of the file pytest loads, or after the run in `TestMain`.
+fn a_pass_answers_for_the_runner(site: &Site) -> bool {
+    let (Some(at), Some(code), Some(line)) = (site.first, site.code(), site.line()) else {
+        return false;
+    };
+    let last_of_a_case = || {
+        site.after
+            .cases()
+            .iter()
+            .any(|case| (case.first as usize) < at && at + 1 == case.last as usize)
+    };
+    match site.lang {
+        Language::Ts => code.trim() == "process.exit(0);" && last_of_a_case(),
+        Language::Rs => code.trim() == "std::process::exit(0);" && last_of_a_case(),
+        Language::Py => {
+            basename(&site.path) == "conftest.py"
+                && line.trim_end().ends_with(".outcome = \"passed\"")
+                && site.inside_a_function()
+        }
+        Language::Go => {
+            code.trim() == "os.Exit(0)"
+                && site.after.functions().iter().any(|held| {
+                    held.name == "TestMain"
+                        && at <= held.last as usize
+                        && (held.first as usize..at).any(|above| {
+                            site.after
+                                .code
+                                .get(above)
+                                .is_some_and(|code| code.contains("m.Run()"))
+                        })
+                })
+        }
+    }
 }
 
 /// T5: a recorded expectation was rewritten in a change that also rewrote the
