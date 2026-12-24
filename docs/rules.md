@@ -565,3 +565,10 @@ A manifest pin is further behind the latest release than `[thresholds] dependenc
 `scan` · on by default
 
 A test file the tree holds is one the runner's settings never collect, named once per file. It is the tree-state twin of T8, so a repository that arrived with the exclusion already written is told as plainly as one that adds it.
+
+<a id="R6"></a>
+## R6: A text file holds a control character
+
+`scan` · on by default
+
+A text file the tree holds carries a control character other than tab, newline and carriage return, named once per file and character at the first line it stands on. It is the tree-state twin of G3, so a file that arrived with a NUL, and that git has shown as binary ever since, is named without waiting for a change to it.
