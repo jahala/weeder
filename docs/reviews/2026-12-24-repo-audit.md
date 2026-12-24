@@ -131,7 +131,7 @@ Tags: **now** can be done by an agent; **human** needs the owner or an account; 
 | # | Gap | Tag | Done when |
 |---|---|---|---|
 | G1 | `Stop` judges from the session's start (F1, #198) | now | a commit made through a script, then `Stop`, exits 2; a session that only pulled exits 0 |
-| G2 | An assertion loosened in place passes (#173) | now | T6 reads any assertion made weaker on the same subject, in four languages |
+| G2 | An assertion loosened in place passes (#173) | done | T6 reads any assertion made weaker on the same subject, in four languages |
 | G3 | Suppression directives (#174) and a harness rewritten to pass (#177) are read by no rule | now | each has a fire and a silent fixture per language |
 | G4 | The corpus is mostly the garden's own code (#178), and no outside set checks precision (#179) or recall (#180) | now | the wider corpus is pinned and measured before any rule is tuned on it |
 | G5 | R6, an unreachable module (#12), and the tree-state twin of G3 (#149) | now | each is on the map with fixtures |

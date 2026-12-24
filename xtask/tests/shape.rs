@@ -69,10 +69,10 @@ class TestLoader:
         assert load(\"\") is None
 
     def test_a_source_loads(self):
-        assert load(\"one\") == \"one\"
+        assert load(\"one\").startswith(\"o\")
 
     def test_a_source_is_stripped(self):
-        assert load(\" one \") == \"one\"
+        assert load(\" one \").startswith(\"o\")
 ";
 
 /// The same suite, claiming a failure by name inside a case, which is the shape

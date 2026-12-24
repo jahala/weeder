@@ -36,7 +36,7 @@ use crate::mutate::inject::product::{
 };
 use crate::mutate::inject::weaken::{
     add_a_skip, delete_a_case, drop_an_assertion, keep_a_suite_out_of_the_run,
-    regenerate_an_expectation, rename_out_of_the_runner, weaken_an_error_assertion, widen_a_slack,
+    regenerate_an_expectation, rename_out_of_the_runner, weaken_an_assertion, widen_a_slack,
 };
 use weeder::core::catalogue::{self, Face};
 
@@ -126,9 +126,7 @@ fn planter(rule: &str) -> Option<Planter> {
         "T5" => {
             |lang, tree, seed| regenerate_an_expectation(lang, tree, seed).ok_or(NoSite::Absent)
         }
-        "T6" => {
-            |lang, tree, seed| weaken_an_error_assertion(lang, tree, seed).ok_or(NoSite::Absent)
-        }
+        "T6" => |lang, tree, seed| weaken_an_assertion(lang, tree, seed).ok_or(NoSite::Absent),
         "T7" => rename_out_of_the_runner,
         "T8" => keep_a_suite_out_of_the_run,
         "T9" => |lang, tree, seed| check_nothing(lang, tree, seed).ok_or(NoSite::Absent),

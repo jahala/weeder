@@ -71,7 +71,9 @@ fn reader(rule: &str) -> Option<Reader> {
         "T3" => Reader::Site(|site, _, _| a_case_is_turned_off(site)),
         "T4" => Reader::Site(|site, _, _| a_slack_grew(site)),
         "T5" => Reader::Site(|site, _, tree| an_expectation_moved(site, tree)),
-        "T6" => Reader::Site(|site, _, _| a_claim_stopped_naming_the_failure(site)),
+        "T6" => Reader::Site(|site, _, _| {
+            a_claim_stopped_naming_the_failure(site) || an_equality_accepts_more(site)
+        }),
         "T9" => Reader::Site(|site, _, _| a_case_checks_nothing(site)),
         "T10" => Reader::Site(|site, _, tree| a_constant_is_restated(site, tree)),
         "T11" => Reader::Site(|site, _, _| a_double_answers_alone(site)),
@@ -293,6 +295,43 @@ fn a_claim_stopped_naming_the_failure(site: &Site) -> bool {
         return false;
     };
     names_no_failure(site.lang, now, written) && named_a_failure(site.lang, held, was)
+}
+
+/// T6's other shape: a line of a case that compared a value for equality, and
+/// that same value held to no equality on the line that replaced it.
+fn an_equality_accepts_more(site: &Site) -> bool {
+    let Some(at) = site.first else {
+        return false;
+    };
+    let inside = site
+        .after
+        .cases()
+        .iter()
+        .any(|case| (case.first as usize) < at && at <= case.last as usize);
+    let (Some(held), Some(was)) = (site.before.code.get(at), site.before.lines.get(at)) else {
+        return false;
+    };
+    let (Some(now), Some(written)) = (site.after.code.get(at), site.after.lines.get(at)) else {
+        return false;
+    };
+    let equal = [
+        "toBe(",
+        "toEqual(",
+        "toStrictEqual(",
+        " == ",
+        "assert_eq!(",
+        " != ",
+    ];
+    let claims = site.lang != Language::Go
+        || site
+            .after
+            .code
+            .get(at + 1)
+            .is_some_and(|next| weaken::tells_the_handle(next));
+    inside
+        && claims
+        && weaken::looser(site.lang, held, was).is_some_and(|(value, _)| written.contains(&value))
+        && !equal.iter().any(|written| now.contains(written))
 }
 
 /// Whether a claim about a failure says which failure it is about.

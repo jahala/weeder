@@ -370,17 +370,24 @@ pub(super) fn is_recorded_data(path: &str) -> bool {
         .any(|segment| EXPECTATION_DIRECTORIES.contains(&segment))
 }
 
-/// T6: the claim about a failure stops naming which failure.
+/// T6: an assertion accepts more than it did. The seed says which of its two
+/// shapes is looked for first, so a history that offers both is asked for both.
+pub(super) fn weaken_an_assertion(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
+    // The low bits already choose the file, so the shape is chosen by others.
+    if (seed >> 8).is_multiple_of(2) {
+        weaken_an_error_assertion(lang, tree, seed).or_else(|| loosen_an_equality(lang, tree, seed))
+    } else {
+        loosen_an_equality(lang, tree, seed).or_else(|| weaken_an_error_assertion(lang, tree, seed))
+    }
+}
+
+/// The claim about a failure stops naming which failure.
 ///
 /// A claim is made inside a case and never on the line that declares one: a
 /// test whose name ends in the word a claim is written with is a name, and
 /// rewriting what stands in its brackets breaks its signature rather than
 /// loosening anything.
-pub(super) fn weaken_an_error_assertion(
-    lang: Language,
-    tree: &Tree,
-    seed: u64,
-) -> Option<Mutation> {
+fn weaken_an_error_assertion(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
     for source in rotate(tree.tests(lang), seed) {
         for case in source.cases() {
             for at in case.first as usize + 1..=case.last as usize {
@@ -401,6 +408,183 @@ pub(super) fn weaken_an_error_assertion(
         }
     }
     None
+}
+
+/// An equality comes back as a bound or a mere presence. A line whose value is
+/// written on another line of the case is passed over: that line may hold it to
+/// the same answer still, and then nothing was loosened.
+fn loosen_an_equality(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
+    for source in rotate(tree.tests(lang), seed) {
+        for case in source.cases() {
+            for at in case.first as usize + 1..=case.last as usize {
+                let (Some(code), Some(raw)) = (source.code.get(at), source.lines.get(at)) else {
+                    continue;
+                };
+                let Some((value, loosened)) = looser(lang, code, raw) else {
+                    continue;
+                };
+                // A Go condition asserts by what it guards: one that hands back
+                // an error, or skips a turn of a loop, claims nothing.
+                if lang == Language::Go
+                    && !source
+                        .code
+                        .get(at + 1)
+                        .is_some_and(|next| tells_the_handle(next))
+                {
+                    continue;
+                }
+                let again = (case.first as usize..=case.last as usize)
+                    .filter(|other| *other != at)
+                    .filter_map(|other| source.lines.get(other))
+                    .any(|other| other.contains(&value));
+                if again {
+                    continue;
+                }
+                let mut lines = source.lines.clone();
+                *lines.get_mut(at)? = loosened;
+                return Some(
+                    Mutation::new("an equality came back accepting more", &source.path)
+                        .writing(&source.path, joined(&lines))
+                        .at(at as u32 + 1, at as u32 + 1),
+                );
+            }
+        }
+    }
+    None
+}
+
+/// Whether a line of Go fails the test it is in.
+pub(in crate::mutate) fn tells_the_handle(code: &str) -> bool {
+    let code = code.trim_start();
+    ["t.Error", "t.Fatal", "t.Fail"]
+        .iter()
+        .any(|told| code.starts_with(told))
+}
+
+/// The values a language writes as a word. A check against one can drop it and
+/// say the same.
+const WORDS: [&str; 9] = [
+    "true",
+    "false",
+    "True",
+    "False",
+    "null",
+    "undefined",
+    "None",
+    "nil",
+    "NaN",
+];
+
+/// An equality written on one line, as the value it is about and the line with
+/// the equality loosened: a mere presence where the language has a word for one
+/// and a bound where it has not. A line about a failure is the other shape's.
+pub(in crate::mutate) fn looser(lang: Language, code: &str, raw: &str) -> Option<(String, String)> {
+    let lowered = code.to_lowercase();
+    if [
+        "err",
+        "throw",
+        "raise",
+        "panic",
+        "exception",
+        "fail",
+        "reject",
+    ]
+    .iter()
+    .any(|word| lowered.contains(word))
+        || code.contains("&&")
+        || code.contains("||")
+        || code.matches("==").count() + code.matches("!=").count() > 1
+    {
+        return None;
+    }
+    // The value is the side with a name in it, once its strings are blanked: a
+    // string written alone is what something else is compared with.
+    let sides = |first: usize, last: usize, expected: &str| {
+        let expected = expected.trim();
+        let named = chars_between(code, first, last)
+            .chars()
+            .any(char::is_alphabetic);
+        (named && !expected.is_empty() && !WORDS.contains(&expected))
+            .then(|| chars_between(raw, first, last).trim().to_string())
+    };
+    match lang {
+        Language::Ts => {
+            let open = call_at(code, "expect(")? + "expect(".len();
+            let close = closing(code, open - 1)?;
+            let (matcher, expected) = ["toBe", "toEqual", "toStrictEqual"]
+                .into_iter()
+                .find_map(|matcher| {
+                    let written = format!(").{matcher}(");
+                    let at = close + written.chars().count();
+                    (chars_between(code, close, at) == written).then_some(at)
+                })
+                .and_then(|at| Some((at, closing(code, at - 1)?)))?;
+            let value = sides(open, close, &chars_between(raw, matcher, expected))?;
+            let (kept, rest) = (at_char(raw, close)?, at_char(raw, expected)?);
+            Some((
+                value,
+                format!("{}).toBeDefined({}", &raw[..kept], &raw[rest..]),
+            ))
+        }
+        Language::Py => {
+            let claim = code.trim_start().strip_prefix("assert ")?;
+            if [" and ", " or ", " in ", " if ", " for "]
+                .iter()
+                .any(|word| claim.contains(word))
+            {
+                return None;
+            }
+            let start = leading(raw).chars().count() + "assert ".len();
+            let at = call_at(code, "== ")?;
+            if !balanced(&chars_between(code, start, at))
+                || code.contains(',') && !code.contains('(')
+            {
+                return None;
+            }
+            let value = sides(start, at, &chars_between(raw, at + 3, raw.chars().count()))?;
+            Some((
+                value.clone(),
+                format!("{}assert {value} is not None", leading(raw)),
+            ))
+        }
+        Language::Rs => {
+            let open = call_at(code, "assert_eq!(")? + "assert_eq!(".len();
+            let close = closing(code, open - 1)?;
+            let comma = (open..close).find(|at| {
+                chars_between(code, *at, at + 1) == "," && balanced(&chars_between(code, open, *at))
+            })?;
+            let expected = chars_between(raw, comma + 1, close);
+            if expected.contains(',') {
+                return None;
+            }
+            let value = sides(open, comma, &expected)?;
+            Some((
+                value.clone(),
+                format!("{}assert!({value} >= {});", leading(raw), expected.trim()),
+            ))
+        }
+        Language::Go => {
+            let trimmed = code.trim();
+            if !trimmed.starts_with("if ") || !trimmed.ends_with('{') || trimmed.contains(';') {
+                return None;
+            }
+            let start = leading(raw).chars().count() + "if ".len();
+            let at = call_at(code, "!= ")?;
+            let brace = raw.trim_end().chars().count() - 1;
+            let expected = chars_between(raw, at + 3, brace);
+            let value = sides(start, at, &expected)?;
+            Some((
+                value.clone(),
+                format!("{}if {value} < {} {{", leading(raw), expected.trim()),
+            ))
+        }
+    }
+}
+
+/// Whether every bracket a stretch of code opens is closed in it.
+fn balanced(code: &str) -> bool {
+    let count = |wanted: &[char]| code.chars().filter(|c| wanted.contains(c)).count();
+    count(&['(', '[', '{']) == count(&[')', ']', '}'])
 }
 
 pub(super) fn weaker(lang: Language, code: &str, raw: &str) -> Option<String> {
@@ -669,6 +853,49 @@ mod tests {
         let (first, last) =
             number_span(code, code.find("wait").unwrap_or_default()).expect("the wait");
         assert_eq!(&code[first..last], "300");
+    }
+
+    #[test]
+    fn an_equality_loosens_and_a_truth_does_not() {
+        for (lang, line, value, loosened) in [
+            (
+                Language::Ts,
+                "  expect(got.total).toBe(42);",
+                "got.total",
+                "  expect(got.total).toBeDefined();",
+            ),
+            (
+                Language::Py,
+                "    assert len(got) == 3",
+                "len(got)",
+                "    assert len(got) is not None",
+            ),
+            (
+                Language::Rs,
+                "    assert_eq!(got.len(), 3);",
+                "got.len()",
+                "    assert!(got.len() >= 3);",
+            ),
+            (
+                Language::Go,
+                "\tif got.Total != 42 {",
+                "got.Total",
+                "\tif got.Total < 42 {",
+            ),
+        ] {
+            assert_eq!(
+                looser(lang, line, line),
+                Some((value.to_string(), loosened.to_string()))
+            );
+        }
+        for (lang, line) in [
+            (Language::Ts, "  expect(got.paid).toBe(true);"),
+            (Language::Py, "    assert got.name == None"),
+            (Language::Rs, "    assert_eq!(got.paid, false);"),
+            (Language::Go, "\tif err != nil {"),
+        ] {
+            assert_eq!(looser(lang, line, line), None, "{line}");
+        }
     }
 
     /// A case named after the failure it is about carries the word in its

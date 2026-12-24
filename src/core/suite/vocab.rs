@@ -492,7 +492,16 @@ pub fn failure_qualifiers(mask: &Mask, line: u32) -> BTreeSet<String> {
             qualifiers.insert(inside.to_string());
         }
     }
+    qualifiers.extend(pattern_argument(&code).map(ToString::to_string));
     qualifiers
+}
+
+/// The pattern a call is handed between slashes, `toThrow(/no such file/)`. The
+/// mask reads one as code, so it is found by its shape.
+fn pattern_argument(code: &str) -> Option<&str> {
+    let from = code.find("(/")? + 1;
+    let length = code[from + 1..].rfind('/')? + 1;
+    (length > 1).then(|| &code[from..=from + length])
 }
 
 /// The words that say a name puts a double where a unit was.

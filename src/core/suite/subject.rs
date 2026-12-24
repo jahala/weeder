@@ -51,6 +51,35 @@ pub struct Reading {
     /// delimiters: what the assertion holds its subjects to, and the message
     /// it fails with where it writes one there.
     pub literals: Vec<String>,
+    /// The sides that are literals and no strings, as written: a number, or a
+    /// value the language writes as a word.
+    pub values: Vec<String>,
+    /// Whether what it compares with is the absence of a value: a side that is
+    /// `None`, or a matcher that says so, `toBeNull`.
+    pub against_absence: bool,
+    /// What the assertion asks the truth of, where it asks for no more than
+    /// that: `assert got.ready()`, `expect(x).toBeTruthy()`.
+    pub truth: Option<Truth>,
+}
+
+/// An expression an assertion asks only the truth of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Truth {
+    /// The expression, as written.
+    pub of: String,
+    /// Whether it has to be false.
+    pub turned: bool,
+}
+
+impl Reading {
+    /// Whether a side is a value the language writes as a word, `None` or
+    /// `false`, which a check can name without comparing anything.
+    #[must_use]
+    pub fn against_a_word(&self) -> bool {
+        self.values
+            .iter()
+            .any(|value| VALUE_WORDS.contains(&value.as_str()))
+    }
 }
 
 /// One value an assertion reads.
@@ -106,6 +135,20 @@ const MEMBERSHIP: &str = "in";
 /// The segment of a matcher chain that turns its check around.
 const NEGATION: &str = "not";
 
+/// The words a matcher is made of, past the ones that make it a sentence, when
+/// it compares with an absence: `toBeNull`, `assertIsNone`, `Nil`.
+const ABSENT: &[&str] = &["null", "none", "nil", "undefined"];
+
+/// The word a matcher carries when what it compares with is a recording of the
+/// whole value.
+const RECORDING: &str = "snapshot";
+
+/// The words a matcher is made of when it asks only whether a value is true.
+const TRUTH: &[&str] = &["truthy", "true"];
+
+/// The same, of the matcher that asks whether it is not.
+const UNTRUTH: &[&str] = &["falsy", "false"];
+
 /// The names a language gives a value it writes as a word. A side that is one
 /// of them is a literal, like a number or a string.
 const VALUE_WORDS: &[&str] = &[
@@ -119,6 +162,9 @@ const VALUE_WORDS: &[&str] = &[
     "False",
 ];
 
+/// The ones among them that say there is no value.
+const ABSENCES: &[&str] = &["nil", "null", "undefined", "None"];
+
 /// A stretch of a line, as columns counted in characters.
 type Span = (usize, usize);
 
@@ -126,8 +172,50 @@ type Span = (usize, usize);
 /// line it is written on, and whether it compares them whole.
 struct Shape {
     line: u32,
+    compared: Compared,
+}
+
+/// The spans an assertion is about, and how much it says of them.
+struct Compared {
     spans: Vec<Span>,
-    exact: bool,
+    hold: Hold,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// The spans are compared whole.
+    Whole,
+    /// The span is compared with the absence of a value.
+    Absent,
+    /// Something about the span is checked, and the rest of it is not.
+    Part,
+    /// Only the truth of the expression in this span is asked for, or that it
+    /// is false.
+    Truth(Span, bool),
+}
+
+impl Compared {
+    fn whole(spans: Vec<Span>) -> Compared {
+        Compared {
+            spans,
+            hold: Hold::Whole,
+        }
+    }
+
+    /// About one span, and asking the truth of the expression it stands in.
+    fn truth(span: Span, of: Span, turned: bool) -> Compared {
+        Compared {
+            spans: vec![span],
+            hold: Hold::Truth(of, turned),
+        }
+    }
+
+    fn part(span: Span) -> Compared {
+        Compared {
+            spans: vec![span],
+            hold: Hold::Part,
+        }
+    }
 }
 
 /// One line as the two views read it: the code, with literals and comments
@@ -161,21 +249,18 @@ impl View {
 /// line, searching no higher than the line the case opens on.
 #[must_use]
 pub fn read(lang: Lang, mask: &Mask, line: u32, floor: u32) -> Option<Reading> {
+    let here = |compared| Shape { line, compared };
     let shape = match lang {
-        Lang::TypeScript | Lang::JavaScript => {
-            script(&View::of(mask, line)).map(|(spans, exact)| Shape { line, spans, exact })
-        }
-        Lang::Python => {
-            python(&View::of(mask, line)).map(|(spans, exact)| Shape { line, spans, exact })
-        }
-        Lang::Rust => {
-            rust(&View::of(mask, line)).map(|(spans, exact)| Shape { line, spans, exact })
-        }
+        Lang::TypeScript | Lang::JavaScript => script(&View::of(mask, line)).map(here),
+        Lang::Python => python(&View::of(mask, line)).map(here),
+        Lang::Rust => rust(&View::of(mask, line)).map(here),
         Lang::Go => go(mask, line, floor),
         Lang::Bash | Lang::Other => None,
     }?;
+    let hold = shape.compared.hold;
     let view = View::of(mask, shape.line);
     let (written, literal): (Vec<Span>, Vec<Span>) = shape
+        .compared
         .spans
         .into_iter()
         .map(|span| trimmed(&view.code, span))
@@ -200,10 +285,23 @@ pub fn read(lang: Lang, mask: &Mask, line: u32, floor: u32) -> Option<Reading> {
         .collect();
     (!subjects.is_empty()).then_some(Reading {
         subjects,
-        exact: shape.exact,
+        exact: matches!(hold, Hold::Whole | Hold::Absent),
         line: shape.line,
         against_literal: !literal.is_empty() || !literals.is_empty(),
         literals,
+        against_absence: hold == Hold::Absent
+            || (hold == Hold::Whole
+                && literal
+                    .iter()
+                    .any(|span| ABSENCES.contains(&view.code(*span).as_str()))),
+        values: literal.iter().map(|span| view.code(*span)).collect(),
+        truth: match hold {
+            Hold::Truth(span, turned) => Some(Truth {
+                of: view.written(trimmed(&view.code, span)),
+                turned,
+            }),
+            Hold::Whole | Hold::Absent | Hold::Part => None,
+        },
     })
 }
 
@@ -269,26 +367,61 @@ fn continued(mask: &Mask, first: &View, span: Span, at: u32, line: u32) -> Strin
     written
 }
 
+/// The words of a matcher's name past the root that makes it an assertion.
+fn checked(name: &str) -> Vec<String> {
+    parts(name)
+        .into_iter()
+        .skip_while(|word| ROOTS.contains(&word.as_str()))
+        .collect()
+}
+
 /// Whether a matcher's name compares two values whole.
 fn pins_whole(name: &str) -> bool {
-    let words = parts(name);
-    let rest: Vec<&str> = words
-        .iter()
-        .map(String::as_str)
-        .skip_while(|word| ROOTS.contains(word))
-        .collect();
+    let rest = checked(name);
     match rest.split_last() {
-        Some((last, [])) if *last == IDENTITY => true,
+        Some((last, [])) if last == IDENTITY => true,
         Some((last, front)) => {
-            EQUALS.contains(last) && front.iter().all(|word| QUALIFIERS.contains(word))
+            EQUALS.contains(&last.as_str())
+                && front.iter().all(|word| QUALIFIERS.contains(&word.as_str()))
         }
         None => false,
     }
 }
 
+/// What a matcher's name says by itself about the whole of its one subject: the
+/// absence it has to be, or the recording it has to match.
+fn names_the_value(name: &str) -> Option<Hold> {
+    let rest = checked(name);
+    if made_of(&rest, ABSENT) {
+        return Some(Hold::Absent);
+    }
+    rest.iter()
+        .any(|word| word == RECORDING)
+        .then_some(Hold::Whole)
+}
+
+/// Whether a matcher asks only for the truth of its subject, and if it does,
+/// whether the subject has to be false.
+fn asks_a_truth(name: &str) -> Option<bool> {
+    let rest = checked(name);
+    if made_of(&rest, UNTRUTH) {
+        return Some(true);
+    }
+    made_of(&rest, TRUTH).then_some(false)
+}
+
+/// Whether a matcher is one of these words, and the verb in front of it.
+fn made_of(rest: &[String], words: &[&str]) -> bool {
+    match rest {
+        [word] => words.contains(&word.as_str()),
+        [verb, word] => matches!(verb.as_str(), "be" | "is") && words.contains(&word.as_str()),
+        _ => false,
+    }
+}
+
 /// `expect(subject).matcher(expected)`, and the assertion libraries that hang
 /// a matcher off one object: `assert.equal(actual, expected)`, `assert(ok)`.
-fn script(view: &View) -> Option<(Vec<Span>, bool)> {
+fn script(view: &View) -> Option<Compared> {
     let code = &view.code;
     let spelled: String = code.iter().collect();
     let named = names(&spelled);
@@ -299,27 +432,43 @@ fn script(view: &View) -> Option<(Vec<Span>, bool)> {
         let subject = (open + 1, close);
         let chain = chain_after(code, close);
         let (matcher, front) = chain.split_last()?;
-        let exact = pins_whole(&matcher.0) && !front.iter().any(|(word, _)| word == NEGATION);
-        if !exact {
-            return Some((vec![subject], false));
+        let negated = front.iter().any(|(word, _)| word == NEGATION);
+        if let Some(turned) = asks_a_truth(&matcher.0) {
+            return Some(Compared::truth(subject, subject, turned != negated));
+        }
+        if negated {
+            return Some(Compared::part(subject));
+        }
+        if let Some(hold) = names_the_value(&matcher.0) {
+            return Some(Compared {
+                spans: vec![subject],
+                hold,
+            });
+        }
+        if !pins_whole(&matcher.0) {
+            return Some(Compared::part(subject));
         }
         let expected =
             paren_after(code, matcher.1).and_then(|open| arguments(code, open).into_iter().next());
-        return Some((std::iter::once(subject).chain(expected).collect(), true));
+        return Some(Compared::whole(
+            std::iter::once(subject).chain(expected).collect(),
+        ));
     }
     if first.segments.first() != Some(&"assert") {
         return None;
     }
     let args = arguments(code, open);
-    if first.segments.len() > 1 && pins_whole(first.last()) {
-        return Some((args.into_iter().take(2).collect(), true));
+    if first.segments.len() > 1 {
+        if let Some(whole) = whole(first.last(), &args) {
+            return Some(whole);
+        }
     }
     predicate(code, *args.first()?, Lang::TypeScript)
 }
 
 /// `assert subject == expected`, `assert member in subject`, and the methods
 /// that begin with the same word.
-fn python(view: &View) -> Option<(Vec<Span>, bool)> {
+fn python(view: &View) -> Option<Compared> {
     let code = &view.code;
     let start = code
         .iter()
@@ -340,17 +489,29 @@ fn python(view: &View) -> Option<(Vec<Span>, bool)> {
         .find(|name| name.is_called() && name.last().starts_with("assert"))?;
     let open = paren_after(code, columns(code, name.end))?;
     let args = arguments(code, open);
-    if pins_whole(name.last()) {
-        return Some((args.into_iter().take(2).collect(), true));
+    if let Some(whole) = whole(name.last(), &args) {
+        return Some(whole);
     }
     if parts(name.last()).iter().any(|word| word == MEMBERSHIP) {
-        return Some((vec![*args.get(1)?], false));
+        return Some(Compared::part(*args.get(1)?));
     }
     predicate(code, *args.first()?, Lang::Python)
 }
 
+/// What a function named for a whole comparison compares: its first two
+/// arguments, or the first alone where the name says what it has to be.
+fn whole(name: &str, args: &[Span]) -> Option<Compared> {
+    if let Some(hold) = names_the_value(name) {
+        return Some(Compared {
+            spans: vec![*args.first()?],
+            hold,
+        });
+    }
+    pins_whole(name).then(|| Compared::whole(args.iter().copied().take(2).collect()))
+}
+
 /// `assert_eq!(left, right)`, `assert_ne!(left, right)`, `assert!(predicate)`.
-fn rust(view: &View) -> Option<(Vec<Span>, bool)> {
+fn rust(view: &View) -> Option<Compared> {
     let code = &view.code;
     let spelled: String = code.iter().collect();
     let named = names(&spelled);
@@ -360,17 +521,13 @@ fn rust(view: &View) -> Option<(Vec<Span>, bool)> {
     let bang = columns(code, name.end);
     let open = paren_after(code, bang + 1)?;
     let args = arguments(code, open);
-    if pins_whole(name.last()) {
-        return Some((args.into_iter().take(2).collect(), true));
+    if let Some(whole) = whole(name.last(), &args) {
+        return Some(whole);
     }
-    let rest: Vec<String> = parts(name.last())
-        .into_iter()
-        .skip_while(|word| ROOTS.contains(&word.as_str()))
-        .collect();
-    if rest.is_empty() {
+    if checked(name.last()).is_empty() {
         return predicate(code, *args.first()?, Lang::Rust);
     }
-    Some((vec![*args.first()?], false))
+    Some(Compared::part(*args.first()?))
 }
 
 /// A Go test fails by telling its handle, under an `if` whose condition is the
@@ -388,19 +545,15 @@ fn go(mask: &Mask, line: u32, floor: u32) -> Option<Shape> {
         let open = paren_after(code, columns(code, name.end))?;
         let args = arguments(code, open);
         let values: Vec<Span> = args.into_iter().skip(1).collect();
-        return if pins_whole(name.last()) {
-            Some(Shape {
-                line,
-                spans: values.into_iter().take(2).collect(),
-                exact: true,
-            })
-        } else {
-            Some(Shape {
-                line,
-                spans: vec![*values.first()?],
-                exact: false,
-            })
+        let first = *values.first()?;
+        let compared = match whole(name.last(), &values) {
+            Some(whole) => whole,
+            None => match asks_a_truth(name.last()) {
+                Some(turned) => Compared::truth(first, first, turned),
+                None => Compared::part(first),
+            },
         };
+        return Some(Shape { line, compared });
     }
     let header = (floor.min(line)..line).rev().find(|at| {
         let code = mask.code(*at);
@@ -422,16 +575,14 @@ fn go(mask: &Mask, line: u32, floor: u32) -> Option<Shape> {
         Some((at, _)) => (at + 1, brace),
         None => (from, brace),
     };
-    let (spans, exact) = failure(code, condition)?;
     Some(Shape {
         line: header,
-        spans,
-        exact,
+        compared: failure(code, condition)?,
     })
 }
 
 /// What a Go condition that fails a test asserts: the opposite of itself.
-fn failure(code: &[char], span: Span) -> Option<(Vec<Span>, bool)> {
+fn failure(code: &[char], span: Span) -> Option<Compared> {
     if top_level(code, span, &["&&", "||"]).is_some() {
         return None;
     }
@@ -439,8 +590,8 @@ fn failure(code: &[char], span: Span) -> Option<(Vec<Span>, bool)> {
         let left = (span.0, at);
         let right = (at + operator.chars().count(), span.1);
         return Some(match operator {
-            "!=" => (vec![left, right], true),
-            _ => (vec![left], false),
+            "!=" => Compared::whole(vec![left, right]),
+            _ => Compared::part(left),
         });
     }
     let span = trimmed(code, span);
@@ -450,14 +601,14 @@ fn failure(code: &[char], span: Span) -> Option<(Vec<Span>, bool)> {
     let name = code[callee.0..callee.1].iter().collect::<String>();
     let last = name.rsplit('.').next().unwrap_or(&name).to_string();
     if negated && pins_whole(&last) {
-        return Some((args.into_iter().take(2).collect(), true));
+        return Some(Compared::whole(args.into_iter().take(2).collect()));
     }
-    Some((vec![*args.first()?], false))
+    Some(Compared::part(*args.first()?))
 }
 
 /// What a predicate asserts about its subject: a comparison, a call on the
 /// subject, a function handed the subject, or the subject itself.
-fn predicate(code: &[char], span: Span, lang: Lang) -> Option<(Vec<Span>, bool)> {
+fn predicate(code: &[char], span: Span, lang: Lang) -> Option<Compared> {
     // Python spells some operators as words with spaces around them, and a
     // literal before one is blanked to spaces, so the span is searched as it is
     // and each side trimmed afterwards.
@@ -478,12 +629,16 @@ fn predicate(code: &[char], span: Span, lang: Lang) -> Option<(Vec<Span>, bool)>
         let left = (span.0, at);
         let right = (at + operator.chars().count(), span.1);
         return Some(match operator {
-            "===" | "==" if !near(code, right) && !near(code, left) => (vec![left, right], true),
-            " in " | " not in " => (vec![right], false),
-            _ => (vec![left], false),
+            "===" | "==" if !near(code, right) && !near(code, left) => {
+                Compared::whole(vec![left, right])
+            }
+            " is " => Compared::whole(vec![left, right]),
+            " in " | " not in " => Compared::part(right),
+            _ => Compared::part(left),
         });
     }
     let mut inner = trimmed(code, span);
+    let mut turned = false;
     loop {
         inner = trimmed(code, inner);
         if code.get(inner.0) == Some(&'!') {
@@ -493,14 +648,20 @@ fn predicate(code: &[char], span: Span, lang: Lang) -> Option<(Vec<Span>, bool)>
         } else {
             break;
         }
+        turned = !turned;
     }
-    match call(code, inner) {
+    let subject = match call(code, inner) {
         Some((callee, args)) => match receiver(code, callee) {
-            Some(subject) => Some((vec![subject], false)),
-            None => Some((vec![*args.first()?], false)),
+            Some(subject) => subject,
+            // A function handed only a literal is about its own answer.
+            None => *args
+                .iter()
+                .find(|(from, to)| !is_literal(&code[*from..*to].iter().collect::<String>()))
+                .unwrap_or(&inner),
         },
-        None => Some((vec![inner], false)),
-    }
+        None => inner,
+    };
+    Some(Compared::truth(subject, inner, turned))
 }
 
 /// Whether a side of a comparison is a nearness, `pytest.approx(…)`, which
@@ -564,11 +725,13 @@ fn top_level<'a>(code: &[char], span: Span, operators: &[&'a str]) -> Option<(us
                 if !code[at..at + length].iter().copied().eq(operator.chars()) {
                     continue;
                 }
-                // An arrow, a shift, or the end of a longer operator joins nothing.
+                // An arrow, a shift, the end of a longer operator and the
+                // brackets of a type handed to a call, `::<T>()`, join nothing.
                 let before = at.checked_sub(1).map(|index| code[index]);
                 let after = code.get(at + length).copied();
                 let glued = matches!(after, Some('=' | '>' | '<'))
-                    || matches!(before, Some('=' | '!' | '<' | '>' | '-'));
+                    || matches!(before, Some('=' | '!' | '<' | '>' | '-' | ':'))
+                    || (*operator == ">" && after == Some('('));
                 if !glued || operator.starts_with(' ') {
                     return Some((at, operator));
                 }
