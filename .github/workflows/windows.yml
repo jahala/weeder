@@ -1,11 +1,11 @@
 name: Windows
 
 # Windows is one of the five platforms the release contract names, and it is
-# judged here, after the fact: on every push to master and on demand, and
-# never on a timer, since code nobody changed was judged already. It never runs on a pull request, so it never holds a merge up (the
-# owner's ruling of 2026-11-06). A failure opens, or adds to, one issue labelled
-# `windows`, so a Windows fault is a visible task rather than a red mark nobody
-# reads. The suite is the one ci.yml runs on ubuntu; scripts/check/windows-ci.sh
+# judged here, after the fact: on every push to master and on demand, and never
+# on a timer, since code nobody changed was judged already. It never runs on a
+# pull request, so it never holds a merge up (the owner's ruling of 2026-11-06).
+# A failure opens, or adds to, one issue labelled `windows`, so a Windows fault
+# is a visible task rather than a red mark nobody reads. The suite is the one ci.yml runs on ubuntu; scripts/check/windows-ci.sh
 # holds the two to it and reads master's newest run here.
 on:
   push:
@@ -57,10 +57,12 @@ jobs:
   # Only this job may write issues, and it runs only when the suite failed. It
   # reads the failing tests out of the windows job's own log and keeps them in
   # one open issue labelled `windows`: a new issue when none is open, a comment
-  # on it when one is.
+  # on it when one is. A job that ran out of its time can end as cancelled, which
+  # is reported too; a whole run a newer push stopped is not, for that push is
+  # judged in its place.
   report:
     needs: windows
-    if: failure()
+    if: failure() || (!cancelled() && needs.windows.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -91,7 +93,7 @@ jobs:
             # log, and grep then reads the whole file as binary and finds none.
             failing="$(grep -aoE 'test [^ ]+ \.\.\. FAILED' windows.log | sed -E 's/^test (.+) \.\.\. FAILED$/\1/' | sort -u | while read -r name; do printf "%s\n" "- \`$name\`"; done || true)"
             if [ -z "$failing" ]; then
-              failing="- no test reported FAILED; the build or another step failed, see the run"
+              failing="- no test reported FAILED; the build or another step failed, or the job ran out of time, see the run"
             fi
           else
             failing="- the job's log could not be read, so the failing tests are not listed; see the run"
