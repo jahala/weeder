@@ -54,7 +54,10 @@ fn run(repo: &Repo, name: &str, base: &str, head: &str) -> String {
     );
     let said = String::from_utf8_lossy(&output.stdout).into_owned();
     let asked = format!("{name}=");
-    let lines: Vec<&str> = said.lines().filter(|line| line.starts_with(&asked)).collect();
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with(&asked))
+        .collect();
     assert_eq!(lines.len(), 1, "one answer for {name}:\n{said}");
     lines[0].to_string()
 }
@@ -112,7 +115,9 @@ fn markdown_the_suite_reads_is_code() {
         "fixtures/adversarial/C1/agents/fire/after/AGENTS.md",
         "tests/fixtures/notes.md",
     ] {
-        let said = answer("code", CODE, |repo| repo.write(path, "the law, rewritten\n"));
+        let said = answer("code", CODE, |repo| {
+            repo.write(path, "the law, rewritten\n")
+        });
         assert_eq!(said, "code=true", "{path} is read by the suite");
     }
 }
@@ -149,7 +154,10 @@ fn a_range_git_cannot_answer_for_is_code() {
     repo.write("README.md", "# notes\n");
     repo.commit("the base");
     for name in ["code", "recall"] {
-        assert_eq!(run(&repo, name, "no-such-ref", "HEAD"), format!("{name}=true"));
+        assert_eq!(
+            run(&repo, name, "no-such-ref", "HEAD"),
+            format!("{name}=true")
+        );
     }
 }
 
@@ -190,7 +198,9 @@ fn only_what_can_move_what_weeder_catches_asks_for_the_campaign() {
 #[cfg(unix)]
 #[test]
 fn a_path_is_read_whole_even_with_a_newline_in_it() {
-    let said = answer("code", CODE, |repo| repo.write("docs/one\ntwo.rs", "words\n"));
+    let said = answer("code", CODE, |repo| {
+        repo.write("docs/one\ntwo.rs", "words\n")
+    });
     assert_eq!(said, "code=false");
 }
 
