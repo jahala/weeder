@@ -188,11 +188,12 @@ fn leftover(table: &Debugging, mask: &Mask, line: u32) -> Option<Leftover> {
         return Some(found);
     }
     let code = mask.code(line);
-    if let Some(halt) = words(&code)
-        .into_iter()
-        .find(|word| table.halts.contains(&word.text))
-    {
+    if let Some(halt) = words(&code).find(|word| table.halts.contains(&word.text)) {
         return Some(Leftover::halt(halt.text));
+    }
+    // A print is a call or a macro, so a line that is neither names none.
+    if !code.contains(['(', '!']) {
+        return None;
     }
     let printed = names(&code).into_iter().find(|name| prints(table, name))?;
     Some(Leftover::print(printed.text))
@@ -208,7 +209,7 @@ fn shell_leftover(table: &Debugging, mask: &Mask, line: u32) -> Option<Leftover>
         return None;
     }
     let code = mask.code(line);
-    let spoken: Vec<&str> = words(&code).into_iter().map(|word| word.text).collect();
+    let spoken: Vec<&str> = words(&code).map(|word| word.text).collect();
     for command in shell::commands(&mask.outside_comments(line)) {
         let (command, _) = shell::simple(&command);
         let Some((name, arguments)) = command.split_first() else {

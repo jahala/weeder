@@ -121,7 +121,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 /// a line that asserts. Before a claim on one of them is let go, the face asks
 /// the files the change left alone whether they still say it.
 #[must_use]
-pub fn names_in_question(changes: &[Change], helpers: &[String]) -> BTreeSet<String> {
+pub fn names_in_question(changes: &[Change], helpers: &[String]) -> Retired {
     let gave_up = changes
         .iter()
         .filter(|change| change.before.holds_tests())
@@ -133,9 +133,9 @@ pub fn names_in_question(changes: &[Change], helpers: &[String]) -> BTreeSet<Str
                 .any(|(line, _)| suite.assertions(mask, line) > 0)
         });
     if gave_up {
-        Retired::of(changes).names()
+        Retired::of(changes)
     } else {
-        BTreeSet::new()
+        Retired::default()
     }
 }
 

@@ -1123,10 +1123,25 @@ fn an_assertion_on_what_an_untouched_file_still_reads_is_a_loss() {
             "package request\n\nfunc Kept(body Request) bool {\n\treturn body.Store\n}\n",
         ),
     ];
-    for (feature, (path, reader)) in FEATURES.iter().zip(READERS) {
+    const LOCALS: [&str; 4] = [
+        "export function open(): Map<string, string> {\n  const store = new Map();\n  return store;\n}\n",
+        "def open_it():\n    store = dict()\n    return store\n",
+        "pub fn open() -> Vec<u8> {\n    let store = Vec::new();\n    store\n}\n",
+        "package request\n\nfunc Open() []byte {\n\tStore := make([]byte, 0)\n\treturn Store\n}\n",
+    ];
+    for ((feature, (path, reader)), local) in FEATURES.iter().zip(READERS).zip(LOCALS) {
         let lang = feature.lang;
         for (case, text, level) in [
             ("read", reader.to_string(), "error"),
+            ("a variable of its own", local.to_string(), "note"),
+            (
+                "handed on by name",
+                match lang {
+                    "py" => "def kept(build):\n    return build(store=False)\n".to_string(),
+                    _ => reader.to_string(),
+                },
+                "error",
+            ),
             (
                 "only in a comment",
                 format!("{}store Store\n", if lang == "py" { "# " } else { "// " }),

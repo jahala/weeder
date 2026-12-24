@@ -144,8 +144,13 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         let mask = change.after.mask();
         let table = handling(lang);
         for (line, _) in change.added() {
+            // A failure dropped on purpose says so in a comment, which is what the
+            // next action asks for: on the line itself, on the statement the line
+            // belongs to, or alone above that statement (#116, #130).
             if let Some(swallowed) = swallowed(&table, lang, mask, line) {
-                findings.push(finding(path, line, &swallowed));
+                if !explained(mask, line) {
+                    findings.push(finding(path, line, &swallowed));
+                }
             }
         }
     }
@@ -155,15 +160,8 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 /// What an added line swallows, or nothing where it swallows nothing.
 fn swallowed(table: &Handling, lang: Lang, mask: &Mask, line: u32) -> Option<Swallowed> {
     let code = mask.code(line);
-    let spoken = words(&code);
-    // A failure dropped on purpose says so in a comment, which is what the next
-    // action asks for: on the line itself, on the statement the line belongs
-    // to, or alone above that statement (#116, #130).
-    if explained(mask, line) {
-        return None;
-    }
     if let Some(keyword) = table.handler {
-        if let Some(word) = spoken.iter().find(|word| word.text == keyword) {
+        if let Some(word) = words(&code).find(|word| word.text == keyword) {
             if is_hollow(lang, mask, line, characters(&code, word.end)) {
                 return Some(Swallowed::handler(keyword));
             }
@@ -176,7 +174,7 @@ fn swallowed(table: &Handling, lang: Lang, mask: &Mask, line: u32) -> Option<Swa
             }
         }
     }
-    if let Some(word) = spoken.iter().find(|word| discards(&code, word)) {
+    if let Some(word) = words(&code).find(|word| discards(&code, word)) {
         return Some(Swallowed::discarded(word.text));
     }
     if let Some((command, at)) = answered_with_success(&code, table.succeeding) {
@@ -184,7 +182,7 @@ fn swallowed(table: &Handling, lang: Lang, mask: &Mask, line: u32) -> Option<Swa
             return Some(Swallowed::succeeded(command));
         }
     }
-    let converted = spoken.iter().find(|word| {
+    let converted = words(&code).find(|word| {
         word.is_member()
             && word.is_called()
             && table.discarding.contains(&word.text)
@@ -234,7 +232,7 @@ fn last_call(chain: &str) -> Option<(&str, &str)> {
     if !receiver.ends_with(')') {
         return None;
     }
-    let name = words(&receiver[..open]).pop()?;
+    let name = words(&receiver[..open]).last()?;
     let name =
         (name.end == receiver[..open].trim_end().len() && name.is_member()).then_some(name)?;
     Some((&chain[..name.start], name.text))

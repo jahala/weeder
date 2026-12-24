@@ -156,6 +156,13 @@ pub fn enclosing_type<'a>(outline: &'a Outline, definition: &Definition) -> Opti
         .max_by_key(|candidate| candidate.start_line)
 }
 
+/// Whether an outline holds a type that states a contract at all. A file without
+/// one has no method another type could write.
+#[must_use]
+pub fn holds_a_contract(outline: &Outline) -> bool {
+    outline.flatten().into_iter().any(states_a_contract)
+}
+
 /// The innermost function a line is written inside.
 #[must_use]
 pub fn enclosing_function(outline: &Outline, line: u32) -> Option<&Definition> {
@@ -338,7 +345,6 @@ fn outside_generics(text: &str, wanted: &str) -> Option<usize> {
 /// a longer one.
 fn word_start(text: &str, wanted: &str) -> Option<usize> {
     words(text)
-        .into_iter()
         .find(|word| word.text == wanted)
         .map(|word| word.start)
 }

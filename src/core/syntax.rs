@@ -277,24 +277,32 @@ impl Word<'_> {
     }
 }
 
-/// The identifiers a line carries, in the order they are written.
+/// The identifiers a line carries, in the order they are written. They are read
+/// as they are asked for: most rules look for one word on every added line, and
+/// a list built for each of them is most of what judging a large change costs.
 #[must_use]
-pub fn words(line: &str) -> Vec<Word<'_>> {
-    let mut found = Vec::new();
-    let mut start: Option<usize> = None;
-    for (index, character) in line.char_indices() {
-        if is_identifier(character) {
-            start.get_or_insert(index);
-            continue;
-        }
-        if let Some(from) = start.take() {
-            found.push(word(line, from, index));
-        }
+pub fn words(line: &str) -> Words<'_> {
+    Words { line, read: 0 }
+}
+
+/// The words of a line that are still to be read.
+#[derive(Debug, Clone)]
+pub struct Words<'a> {
+    line: &'a str,
+    /// How far the line has been read, in bytes.
+    read: usize,
+}
+
+impl<'a> Iterator for Words<'a> {
+    type Item = Word<'a>;
+
+    fn next(&mut self) -> Option<Word<'a>> {
+        let start = self.read + self.line[self.read..].find(is_identifier)?;
+        self.read = self.line[start..]
+            .find(|character| !is_identifier(character))
+            .map_or(self.line.len(), |length| start + length);
+        Some(word(self.line, start, self.read))
     }
-    if let Some(from) = start {
-        found.push(word(line, from, line.len()));
-    }
-    found
 }
 
 /// Whether a character can sit inside an identifier in the languages weeder reads.

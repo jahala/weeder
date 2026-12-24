@@ -236,9 +236,7 @@ pub(super) fn named_entries(
 /// Where the value begins on a line that assigns `name`: past the operator that
 /// joins the two. A line that only mentions the name assigns nothing.
 pub(crate) fn assigned_at(code: &str, name: &str) -> Option<usize> {
-    let word = words(code)
-        .into_iter()
-        .find(|word| word.text == name && !word.is_member())?;
+    let word = words(code).find(|word| word.text == name && !word.is_member())?;
     let characters: Vec<char> = code.chars().collect();
     let mut depth = 0_i32;
     let mut column = code[..word.end].chars().count();

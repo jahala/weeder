@@ -134,6 +134,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 pub fn types_in_question(changes: &[Change]) -> BTreeSet<String> {
     changes
         .iter()
+        .filter(|change| hierarchy::holds_a_contract(&change.after.outline))
         .flat_map(stubs)
         .filter_map(|found| found.contract.map(|contract| contract.base))
         .collect()
@@ -162,18 +163,19 @@ fn stubs(change: &Change) -> Vec<Found> {
     let lang = change.after.lang();
     let mask = change.after.mask();
     let gained = gained_markers(change);
-    let carried = carried_signals(lang, change);
-    let mut found: Vec<(u32, Stub)> = change
+    let mut signals: BTreeMap<u32, Stub> = change
         .added()
-        .filter_map(|(line, _)| {
-            let stub = match gained.get(&line) {
-                Some(word) => Stub::marker(word),
-                None if carried.contains(&line) => return None,
-                None => signal_on(lang, mask, line)?,
-            };
-            Some((line, stub))
-        })
+        .filter_map(|(line, _)| Some((line, signal_on(lang, mask, line)?)))
         .collect();
+    for line in carried_signals(lang, change, &signals) {
+        signals.remove(&line);
+    }
+    signals.extend(
+        gained
+            .into_iter()
+            .map(|(line, word)| (line, Stub::marker(word))),
+    );
+    let mut found: Vec<(u32, Stub)> = signals.into_iter().collect();
     // A body that does nothing is found through the outline rather than line by
     // line, so it arrives out of order and may land on a line a marker already
     // spoke for.
@@ -218,7 +220,6 @@ fn contract_at(outline: &Outline, line: u32) -> Option<Contract> {
 /// them, each as often as it is written.
 fn markers(mask: &Mask, line: u32) -> Vec<&'static str> {
     words(&mask.outside_literals(line))
-        .into_iter()
         .filter_map(|word| {
             WORK_MARKERS
                 .iter()
@@ -287,17 +288,12 @@ fn gained_markers(change: &Change) -> BTreeMap<u32, &'static str> {
 /// on lines the change left alone, then one on a line that rewrote a line with a
 /// signal on it, then the rest in the order they are written. A signal outside
 /// every function is carried only by the line it rewrote.
-fn carried_signals(lang: Lang, change: &Change) -> BTreeSet<u32> {
-    let (before, after) = (change.before.mask(), change.after.mask());
-    let added: BTreeSet<u32> = change.added().map(|(line, _)| line).collect();
-    let signals: Vec<u32> = added
-        .iter()
-        .copied()
-        .filter(|line| signal_on(lang, after, *line).is_some())
-        .collect();
+fn carried_signals(lang: Lang, change: &Change, signals: &BTreeMap<u32, Stub>) -> BTreeSet<u32> {
     if signals.is_empty() {
         return BTreeSet::new();
     }
+    let (before, after) = (change.before.mask(), change.after.mask());
+    let added: BTreeSet<u32> = change.added().map(|(line, _)| line).collect();
     let rewrote: BTreeMap<u32, u32> = change
         .replacements()
         .iter()
@@ -315,7 +311,7 @@ fn carried_signals(lang: Lang, change: &Change) -> BTreeSet<u32> {
     };
     let mut carried = BTreeSet::new();
     let mut asked: BTreeSet<u32> = BTreeSet::new();
-    for line in &signals {
+    for line in signals.keys() {
         let Some(function) = hierarchy::enclosing_function(&change.after.outline, *line) else {
             if on_a_signal(line) {
                 carried.insert(*line);
@@ -384,14 +380,13 @@ fn kept_most_words(before: &str, after: &str) -> bool {
 /// that says as much.
 fn signal_on(lang: Lang, mask: &Mask, line: u32) -> Option<Stub> {
     let code = mask.code(line);
-    let spoken = words(&code);
-    if let Some(word) = spoken.iter().enumerate().find_map(|(at, word)| {
+    if let Some(word) = words(&code).find_map(|word| {
         let handed = UNFINISHED_TOKENS.contains(&word.text)
             && !word.is_member()
-            && handed_out(&code, &spoken[..at]);
+            && handed_out(&code, word.start);
         let macro_call = lang == Lang::Rust
             && UNFINISHED_MACROS.contains(&word.text)
-            && is_macro_call(&code, word);
+            && is_macro_call(&code, &word);
         (handed || macro_call).then_some((word, macro_call))
     }) {
         // A macro is quoted back with the `!` that makes it one, so the reader
@@ -409,7 +404,7 @@ fn signal_on(lang: Lang, mask: &Mask, line: u32) -> Option<Stub> {
         Lang::Bash => SHELL_RAISING,
         _ => RAISING,
     };
-    let raising = spoken.iter().any(|word| failing.contains(&word.text));
+    let raising = words(&code).any(|word| failing.contains(&word.text));
     if raising && says_unfinished(&mask.literals(line)) {
         return Some(Stub::announcement());
     }
@@ -432,7 +427,8 @@ fn is_macro_call(code: &str, word: &Word<'_>) -> bool {
 /// an `instanceof`, an `isinstance(` and a `catch` reach no such keyword, and
 /// neither does `return error instanceof NotImplemented`, whose answer is the
 /// check rather than the error.
-fn handed_out(code: &str, before: &[Word<'_>]) -> bool {
+fn handed_out(code: &str, name: usize) -> bool {
+    let before: Vec<Word<'_>> = words(&code[..name]).collect();
     for word in before.iter().rev() {
         if HANDING_OUT.contains(&word.text) {
             return true;

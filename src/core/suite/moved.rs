@@ -77,7 +77,6 @@ pub fn exercised(side: &Side, case: &TestUnit, kept: &BTreeSet<String>) -> BTree
     (case.start_line..=case.end_line)
         .flat_map(|line| {
             words(&mask.code(line))
-                .into_iter()
                 .filter(|word| word.is_called() && kept.contains(word.text))
                 .map(|word| word.text.to_string())
                 .collect::<Vec<String>>()

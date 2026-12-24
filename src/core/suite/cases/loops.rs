@@ -30,9 +30,8 @@ pub(super) fn loops(lang: Lang, mask: &Mask) -> Vec<Loop> {
     let mut found = Vec::new();
     for at in 1..=mask.line_count() {
         let code = mask.code(at);
-        let Some(keyword) = words(&code)
-            .into_iter()
-            .find(|word| word.text == LOOP_KEYWORD && !word.is_member())
+        let Some(keyword) =
+            words(&code).find(|word| word.text == LOOP_KEYWORD && !word.is_member())
         else {
             continue;
         };
@@ -41,10 +40,10 @@ pub(super) fn loops(lang: Lang, mask: &Mask) -> Vec<Loop> {
         }
         let after = code[..keyword.end].chars().count();
         let over = words(&code)
-            .into_iter()
             .filter(|word| RUNS_OVER.contains(&word.text) && !word.is_member())
             .map(|word| code[..word.end].chars().count())
-            .rfind(|end| *end > after);
+            .filter(|end| *end > after)
+            .last();
         let (entries, end) = match over {
             Some(from) => runs_over(lang, mask, (at, from), HOPS),
             None => (None, (at, after)),
@@ -76,7 +75,7 @@ fn shell_loops(mask: &Mask) -> Vec<Loop> {
     let mut found = Vec::new();
     for at in 1..=mask.line_count() {
         let code = mask.code(at);
-        if !words(&code).iter().any(|word| word.text == LOOP_KEYWORD) {
+        if !words(&code).any(|word| word.text == LOOP_KEYWORD) {
             continue;
         }
         let commands = shell::commands(&mask.outside_comments(at));

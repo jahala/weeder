@@ -7,7 +7,7 @@
 
 use crate::core::classify::Lang;
 use crate::core::names::{names, Name};
-use crate::core::syntax::{words, Mask};
+use crate::core::syntax::{words, Mask, Word};
 
 /// The functions that declare a test where the language spells one as a call.
 /// A marker is one of these with a member on it, or one of them wearing the
@@ -112,7 +112,7 @@ const CASE_DECLARATORS: &[&str] = &["it", "test", "specify"];
 /// rule's finding.
 #[must_use]
 pub fn declares_a_marked_case(code: &str, titled: bool) -> bool {
-    let spoken = words(code);
+    let spoken: Vec<Word<'_>> = words(code).collect();
     spoken
         .iter()
         .zip(spoken.iter().skip(1))
@@ -219,7 +219,7 @@ fn attribute_marker(code: &str) -> Option<Marker> {
 
 /// A call to the testing handle's own way of abandoning a case.
 fn handle_marker(code: &str) -> Option<Marker> {
-    words(code).into_iter().find_map(|word| {
+    words(code).find_map(|word| {
         (word.is_member() && word.is_called() && word.text.starts_with(HANDLE_METHOD))
             .then(|| Marker::new(format!(".{}", word.text), Effect::Skipped))
     })

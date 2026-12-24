@@ -23,18 +23,21 @@ use crate::core::syntax::{words, Mask, Word};
 
 /// What the production files a change left alone say of the names it took out.
 ///
-/// A name nobody asked about is not known to be gone, so it excuses nothing.
+/// A name nobody asked about is not known to be gone, so it excuses nothing. A
+/// definition is said wherever its name is written. A field is said only where a
+/// line reaches for one, because a word like `store` is also what some other
+/// file calls a variable of its own.
 #[derive(Debug, Default)]
 pub struct Elsewhere {
     /// The names the tree was asked about.
-    asked: BTreeSet<String>,
+    asked: Retired,
     /// The ones it still says.
     said: BTreeSet<String>,
 }
 
 impl Elsewhere {
     #[must_use]
-    pub fn of(asked: BTreeSet<String>) -> Elsewhere {
+    pub fn of(asked: Retired) -> Elsewhere {
         Elsewhere {
             asked,
             said: BTreeSet::new(),
@@ -45,22 +48,21 @@ impl Elsewhere {
     /// every one of them has been found.
     #[must_use]
     pub fn is_settled(&self) -> bool {
-        self.said.len() == self.asked.len()
+        self.asked.names().all(|name| self.said.contains(name))
     }
 
     /// Reads one production file the change left alone.
     pub fn read(&mut self, lang: Lang, content: &str) {
-        if !self
-            .asked
-            .iter()
-            .any(|name| content.contains(name.as_str()))
-        {
+        if !self.asked.names().any(|name| content.contains(name)) {
             return;
         }
         let mask = Mask::of(lang, content);
         for line in 1..=mask.line_count() {
-            for word in words(&mask.outside_comments(line)) {
-                if self.asked.contains(word.text) {
+            let text = mask.outside_comments(line);
+            for word in words(&text) {
+                if self.asked.definitions.contains(word.text)
+                    || (self.asked.fields.contains(word.text) && reaches(&text, &word))
+                {
                     self.said.insert(word.text.to_string());
                 }
             }
@@ -68,13 +70,13 @@ impl Elsewhere {
     }
 
     fn is_gone(&self, name: &str) -> bool {
-        self.asked.contains(name) && !self.said.contains(name)
+        self.asked.names().any(|asked| asked == name) && !self.said.contains(name)
     }
 }
 
 /// The names a change took out of production.
 #[derive(Debug, Default)]
-pub(crate) struct Retired {
+pub struct Retired {
     /// Fields and keys, which a check reaches as a member or a key.
     fields: BTreeSet<String>,
     /// Functions, types and constants, which a check may also name bare.
@@ -124,9 +126,11 @@ impl Retired {
         found
     }
 
-    /// The names the rest of the repository has to be asked about.
-    pub(crate) fn names(self) -> BTreeSet<String> {
-        self.fields.into_iter().chain(self.definitions).collect()
+    fn names(&self) -> impl Iterator<Item = &str> {
+        self.fields
+            .iter()
+            .chain(&self.definitions)
+            .map(String::as_str)
     }
 
     /// Leaves only the names the rest of the repository says no more either.
@@ -146,7 +150,6 @@ impl Retired {
             .chain(bound)
             .find_map(|text| {
                 words(text)
-                    .into_iter()
                     .find(|word| {
                         self.definitions.contains(word.text)
                             || (self.fields.contains(word.text)
@@ -170,6 +173,23 @@ fn in_a_test(side: &Side, line: u32) -> bool {
         .any(|unit| unit.start_line <= line && line <= unit.end_line)
 }
 
+/// Whether a line reaches for a field by this word: as a member, a call or a
+/// key, by handing it on by name, `build(store=False)`, or by taking it out of a
+/// value, `const { store } = body`, on a line of its own where the braces are
+/// lines apart.
+fn reaches(line: &str, word: &Word<'_>) -> bool {
+    let inside = |open: char, close: char| {
+        let before = &line[..word.start];
+        before.matches(open).count() > before.matches(close).count()
+    };
+    word.is_member()
+        || word.is_called()
+        || is_quoted(word)
+        || inside('{', '}')
+        || (inside('(', ')') && word.after == Some('='))
+        || line.trim().strip_suffix(',') == Some(word.text)
+}
+
 /// Whether a word is the whole of a string: `"store"`.
 fn is_quoted(word: &Word<'_>) -> bool {
     matches!((word.before, word.after), (Some(open), Some(close)) if open == close && matches!(open, '"' | '\'' | '`'))
@@ -180,7 +200,7 @@ fn is_quoted(word: &Word<'_>) -> bool {
 /// the member an assignment sets, `self.store = False`.
 fn declared(mask: &Mask, line: u32) -> Option<String> {
     let text = mask.outside_comments(line);
-    let word = words(&text).into_iter().find(|word| {
+    let word = words(&text).find(|word| {
         let rest = text[word.end..]
             .trim_start_matches(['"', '\'', '`', '?'])
             .trim_start();
@@ -203,11 +223,7 @@ fn still_said(changes: &[Change]) -> BTreeSet<String> {
     for change in changes.iter().filter(|change| ships(&change.after)) {
         let mask = change.after.mask();
         for line in (1..=mask.line_count()).filter(|line| !in_a_test(&change.after, *line)) {
-            said.extend(
-                words(&mask.outside_comments(line))
-                    .into_iter()
-                    .map(|word| word.text.to_string()),
-            );
+            said.extend(words(&mask.outside_comments(line)).map(|word| word.text.to_string()));
         }
     }
     said
@@ -220,7 +236,7 @@ fn renamings(changes: &[Change]) -> BTreeSet<String> {
     let mut blanked = BTreeSet::new();
     for change in changes.iter().filter(|change| ships(&change.after)) {
         for (_, text) in change.added() {
-            let named: BTreeSet<&str> = words(text).into_iter().map(|word| word.text).collect();
+            let named: BTreeSet<&str> = words(text).map(|word| word.text).collect();
             blanked.extend(named.into_iter().map(|name| without(text, name)));
         }
     }
@@ -233,7 +249,7 @@ fn renamed(changes: &[Change], name: &str, written: &BTreeSet<String>) -> bool {
         .iter()
         .filter(|change| ships(&change.before))
         .flat_map(Change::removed)
-        .filter(|(_, text)| words(text).iter().any(|word| word.text == name))
+        .filter(|(_, text)| words(text).any(|word| word.text == name))
         .any(|(_, text)| written.contains(&without(text, name)))
 }
 
@@ -241,7 +257,7 @@ fn renamed(changes: &[Change], name: &str, written: &BTreeSet<String>) -> bool {
 fn without(text: &str, name: &str) -> String {
     let mut line = String::new();
     let mut from = 0;
-    for word in words(text).into_iter().filter(|word| word.text == name) {
+    for word in words(text).filter(|word| word.text == name) {
         line.push_str(&text[from..word.start]);
         line.push('\0');
         from = word.end;

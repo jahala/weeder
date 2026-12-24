@@ -15,7 +15,7 @@ use crate::core::finding::{Detection, Finding};
 use crate::core::hierarchy::Hierarchy;
 use crate::core::read::CallerSite;
 use crate::core::rules::report;
-use crate::core::suite::retired::Elsewhere;
+use crate::core::suite::retired::{Elsewhere, Retired};
 
 pub mod c1;
 pub mod c2;
@@ -88,7 +88,7 @@ pub struct Judgement<'a> {
 /// The names the rest of production has to be asked about before an assertion
 /// on one of them is let go.
 #[must_use]
-pub fn names_in_question(changes: &[Change], helpers: &[String]) -> BTreeSet<String> {
+pub fn names_in_question(changes: &[Change], helpers: &[String]) -> Retired {
     t2::names_in_question(changes, helpers)
 }
 
