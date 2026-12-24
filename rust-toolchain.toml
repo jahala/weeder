@@ -3,6 +3,6 @@
 # as a change to this line and never overnight. Dependabot proposes the bump;
 # tests/workflows.rs holds every workflow to it.
 [toolchain]
-channel = "1.100.0"
+channel = "1.101.0"
 profile = "minimal"
 components = ["clippy", "rustfmt"]
