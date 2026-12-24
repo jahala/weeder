@@ -8,17 +8,23 @@ use crate::core::config::Config;
 use crate::core::diff::{added_file, removed_file, FileDiff};
 use crate::core::exclude;
 use crate::faces::check::Request;
-use crate::faces::read::{gather, side, Base, Source};
+use crate::faces::read::{blobs, gather, side, Base, Source};
 use crate::faces::Untracked;
 use crate::seams::git;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// The two states a run compares. The state a change starts from is always a
-/// commit, git has nothing else to compare against, and what it ends in is
-/// whichever of the three places the caller asked weeder to judge.
+/// The two states a run compares, and the commit whose law it goes by. What a
+/// change ends in is whichever of the three places the caller asked weeder to
+/// judge. What it starts from is that same commit, except in a merge.
+///
+/// A merge differs from `HEAD` by everything the other branch did, and that was
+/// judged where it was committed. So a merge under way starts from the tree git
+/// makes of its parents, and what is left is what the merge itself did, a test
+/// lost while a conflict was resolved included (#204). The law stays `HEAD`'s.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Range {
+    pub(super) law: String,
     pub(super) base: String,
     pub(super) after: Source,
 }
@@ -38,16 +44,29 @@ pub(super) fn range(root: &Path, request: &Request) -> Result<Range, String> {
                 .to_string(),
         );
     }
-    let base = match &request.base {
-        Some(base) => merge_base(root, base, request.tip.as_deref().unwrap_or("HEAD"))?,
-        None => "HEAD".to_string(),
-    };
     let after = match (&request.tip, request.staged) {
         (Some(tip), _) => Source::Reference(tip.clone()),
         (None, true) => Source::Index,
         (None, false) => Source::Tree,
     };
-    Ok(Range { base, after })
+    let (law, base) = match &request.base {
+        Some(base) => {
+            let base = merge_base(root, base, request.tip.as_deref().unwrap_or("HEAD"))?;
+            (base.clone(), base)
+        }
+        None => ("HEAD".to_string(), start(root, &after)?),
+    };
+    Ok(Range { law, base, after })
+}
+
+/// Where a change on top of `HEAD` that ends here starts.
+fn start(root: &Path, after: &Source) -> Result<String, String> {
+    let heads = git::merge_heads(root).map_err(|error| error.to_string())?;
+    if heads.is_empty() {
+        return Ok("HEAD".to_string());
+    }
+    git::merged_tree(root, &heads, &|paths| blobs(root, after, paths))
+        .map_err(|error| error.to_string())
 }
 
 /// Where a range named by `--base` starts: the last commit the ref and the tip
@@ -105,7 +124,7 @@ pub(super) fn reads_untracked(request: &Request, range: &Range) -> Result<bool, 
             "a range of commits carries no working tree, so --untracked include has nothing to read there. judge the tree instead, or drop the flag."
                 .to_string(),
         ),
-        None => Ok(tree && range.base == "HEAD"),
+        None => Ok(tree && range.law == "HEAD"),
     }
 }
 
@@ -166,14 +185,10 @@ pub(super) fn touched(
 }
 
 pub(super) fn read_diff(root: &Path, range: &Range) -> Result<String, String> {
-    let head = range.base == "HEAD";
     let diff = match &range.after {
         Source::Reference(tip) => git::diff_range(root, &range.base, tip),
-        Source::Index if head => git::diff_index(root),
-        Source::Tree if head => git::diff_head(root),
-        // A base other than HEAD is a ref, and git compares the tree against a
-        // ref the same way whether or not the index is part of the question.
-        _ => git::diff_ref(root, &range.base),
+        Source::Index => git::diff_index(root, &range.base),
+        Source::Tree => git::diff_tree(root, &range.base),
     };
     diff.map_err(|error| error.to_string())
 }

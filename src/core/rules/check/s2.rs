@@ -320,7 +320,8 @@ fn nothing_check(code: &str, nothing: &str) -> Option<usize> {
 /// Whether a word is the discard binding taking a failure. The binding has to
 /// open a statement of its own, so a `_` standing among the values a call hands
 /// back is not this shape; Go spells the assignment with a colon in front of the
-/// equals, and both spellings are the same act.
+/// equals, and both spellings are the same act. An arrow is neither: the arm of
+/// a match that takes whatever is left and hands the failure on drops nothing.
 fn discards(code: &str, word: &Word<'_>) -> bool {
     if word.text != DISCARD || !matches!(word.before, None | Some(';') | Some('{')) {
         return false;
@@ -328,8 +329,10 @@ fn discards(code: &str, word: &Word<'_>) -> bool {
     if !matches!(word.after, Some('=') | Some(':')) {
         return false;
     }
-    let assigned = code[word.end..].trim_start_matches([':', '=', ' ']);
-    mentions_failure(assigned)
+    code[word.end..]
+        .trim_start_matches([':', ' '])
+        .strip_prefix('=')
+        .is_some_and(|assigned| !assigned.starts_with('>') && mentions_failure(assigned))
 }
 
 /// The command that cannot fail which a line answers a failed command with:

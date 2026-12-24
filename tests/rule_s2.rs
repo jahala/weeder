@@ -266,3 +266,35 @@ fn s2_leaves_the_default_of_a_lookup_that_found_nothing_alone() {
         }
     }
 }
+
+#[test]
+fn s2_leaves_an_arm_that_hands_the_failure_on_alone() {
+    let repo = common::Repo::init();
+    repo.write("src/ask.rs", "pub fn ask() {}\n");
+    repo.commit("the base");
+    repo.write(
+        "src/ask.rs",
+        "pub fn ask(code: i32, error: Failure) -> Result<i32, Failure> {
+    match code {
+        0 => {}
+        _ => return Err(error.refusal()),
+    }
+    _ = error;
+    match code {
+        1 => Ok(code),
+        _ => Err(error),
+    }
+}
+",
+    );
+    repo.stage_all();
+
+    let run = repo.weeder(&["check", "--format", "sarif"]);
+    let lines: Vec<u64> = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "S2")
+        .filter_map(|finding| finding.line)
+        .collect();
+    assert_eq!(lines, [6], "only the binding drops it:\n{}", run.stdout);
+}

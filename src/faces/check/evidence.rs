@@ -104,7 +104,10 @@ pub(super) fn hierarchy(
         .collect();
 
     let mut tree = Hierarchy::default();
-    for (path, blob) in named.iter().zip(blobs(root, after, &named)?) {
+    for (path, blob) in named
+        .iter()
+        .zip(blobs(root, after, &named).map_err(|error| error.to_string())?)
+    {
         let Some(content) = blob.and_then(|blob| readable(path, &blob)) else {
             continue;
         };
@@ -159,7 +162,10 @@ pub(super) fn workflows(
         .filter(|path| rules::check::c4::is_workflow(path) && !touched.contains(path))
         .collect();
     let mut read = Vec::new();
-    for (path, blob) in named.iter().zip(blobs(root, after, &named)?) {
+    for (path, blob) in named
+        .iter()
+        .zip(blobs(root, after, &named).map_err(|error| error.to_string())?)
+    {
         let Some(content) = blob.and_then(|blob| readable(path, &blob)) else {
             continue;
         };
@@ -191,7 +197,10 @@ pub(super) fn elsewhere(
         .map(String::as_str)
         .filter(|path| !touched.contains(path) && classify_file(path, "").kind == FileKind::Prod)
         .collect();
-    for (path, blob) in named.iter().zip(blobs(root, after, &named)?) {
+    for (path, blob) in named
+        .iter()
+        .zip(blobs(root, after, &named).map_err(|error| error.to_string())?)
+    {
         if let Some(text) = blob.and_then(|blob| readable(path, &blob)) {
             found.read(classify_file(path, "").lang, &text);
         }
@@ -220,7 +229,10 @@ pub(super) fn programs(
         .filter(|path| program::is_manifest(path))
         .collect();
     let mut run = BTreeSet::new();
-    for (path, blob) in manifests.iter().zip(blobs(root, after, &manifests)?) {
+    for (path, blob) in manifests
+        .iter()
+        .zip(blobs(root, after, &manifests).map_err(|error| error.to_string())?)
+    {
         if let Some(text) = blob.and_then(|blob| readable(path, &blob)) {
             run.extend(program::run_by(path, &text));
         }

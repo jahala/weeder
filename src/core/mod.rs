@@ -16,6 +16,7 @@ pub mod help;
 pub mod hierarchy;
 pub mod hook;
 pub mod law;
+pub mod merge;
 pub mod names;
 pub mod pattern;
 pub mod program;

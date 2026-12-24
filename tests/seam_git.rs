@@ -63,15 +63,15 @@ fn each_mode_asks_git_for_its_own_diff() {
     repo.git(&["add", "staged.ts"]);
     repo.write("tracked.ts", "export const kept = false;\n");
 
-    let head = git::diff_head(repo.root()).expect("the index and the tree against HEAD");
+    let head = git::diff_tree(repo.root(), "HEAD").expect("the index and the tree against HEAD");
     assert!(head.contains("staged.ts") && head.contains("tracked.ts"));
     assert!(!head.contains("committed.ts"));
 
-    let index = git::diff_index(repo.root()).expect("the index alone");
+    let index = git::diff_index(repo.root(), "HEAD").expect("the index alone");
     assert!(index.contains("staged.ts"));
     assert!(!index.contains("tracked.ts"));
 
-    let against_base = git::diff_ref(repo.root(), &base).expect("the tree against a ref");
+    let against_base = git::diff_tree(repo.root(), &base).expect("the tree against a ref");
     for path in ["committed.ts", "staged.ts", "tracked.ts"] {
         assert!(against_base.contains(path), "{path} is past the base");
     }
@@ -87,7 +87,7 @@ fn a_rename_is_a_rename_and_not_a_deletion_with_an_addition() {
     repo.commit("the file, under its first name");
     repo.git(&["mv", "src/parser.ts", "src/reader.ts"]);
 
-    let diff = git::diff_head(repo.root()).expect("the diff reads");
+    let diff = git::diff_tree(repo.root(), "HEAD").expect("the diff reads");
     assert!(diff.contains("rename from src/parser.ts"));
     assert!(diff.contains("rename to src/reader.ts"));
 }
@@ -99,7 +99,7 @@ fn a_repository_before_its_first_commit_is_diffed_against_the_empty_tree() {
     repo.write("new.ts", "export const first = true;\n");
     repo.stage_all();
 
-    let diff = git::diff_head(repo.root()).expect("there is still a diff to read");
+    let diff = git::diff_tree(repo.root(), "HEAD").expect("there is still a diff to read");
     assert!(diff.contains("new.ts"));
     assert!(diff.contains("new file mode"), "everything here is new");
 }

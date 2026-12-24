@@ -6,7 +6,9 @@
 //! view a pre-commit hook has. `--base <ref>` judges the tree against the
 //! merge-base of that ref and `HEAD`, what `git diff <ref>...` reads and what a
 //! pull request shows: the view CI has of a branch, and the one a branch that
-//! has fallen behind its base needs before it is pushed.
+//! has fallen behind its base needs before it is pushed. While a merge is under
+//! way the first two start from the merge git makes of its parents instead, so
+//! weeder judges what the merge did and never what it brought in.
 //!
 //! A file git has never been told about is in none of those diffs, and most of
 //! what an agent writes is one. So the default mode reads them too, as what they
@@ -154,7 +156,7 @@ fn judge(request: &Request) -> Result<Verdict, String> {
     let range = range(&root, request)?;
     let approval = approval(&root, request)?;
     // The law comes from where the range starts, never from what it judges.
-    let stated = match read_law(&root, &range.base, request.config.as_deref()) {
+    let stated = match read_law(&root, &range.law, request.config.as_deref()) {
         Err(LawError::Unreached(reason)) => return Err(reason),
         stated => stated,
     };
