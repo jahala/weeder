@@ -94,6 +94,38 @@ impl Side {
                 .is_some_and(|classification| classification.has_inline_tests)
     }
 
+    /// Whether a line belongs to the file's tests: any line of a test file, and
+    /// in a production file the lines of a case and of the module its tests are
+    /// written in, the helpers beside the cases included.
+    #[must_use]
+    pub fn is_test_line(&self, line: u32) -> bool {
+        if self.is(FileKind::Test) {
+            return true;
+        }
+        self.holds_tests()
+            && (self.tests.case_at(line).is_some()
+                || self.outline.flatten().into_iter().any(|definition| {
+                    definition.kind == DefinitionKind::Module
+                        && definition.spans(line)
+                        && self.is_built_for_tests(definition.start_line)
+                }))
+    }
+
+    /// Whether the declaration on a line is compiled for a test build alone, by
+    /// an attribute on that line or in the run of them above it.
+    fn is_built_for_tests(&self, line: u32) -> bool {
+        let gates = |at: u32| self.syntax.code(at).contains("cfg(test");
+        gates(line)
+            || (1..line)
+                .rev()
+                .take_while(|above| {
+                    let code = self.syntax.code(*above);
+                    let code = code.trim();
+                    code.is_empty() || code.starts_with("#[")
+                })
+                .any(gates)
+    }
+
     /// How many cases the file declares.
     #[must_use]
     pub fn case_count(&self) -> usize {

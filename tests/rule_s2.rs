@@ -187,9 +187,9 @@ fn s2_reads_a_reason_written_above_the_statement_a_dropped_failure_belongs_to() 
     let cases: [(&str, &str, &str, &str); 3] = [
         (
             "src/lib.rs",
-            "pub fn first(lines: &[&str]) -> String {\n    lines[0].to_string()\n}\n",
-            "pub fn first(lines: &[&str]) -> String {\n    // an empty file has no first line, and its text is empty\n    lines\n        .first()\n        .map(|line| line.trim().to_string())\n        .unwrap_or_default()\n}\n",
-            "pub fn first(lines: &[&str]) -> String {\n    // the lines arrive trimmed\n    let count = lines.len();\n    lines\n        .first()\n        .map(|line| line.trim().to_string())\n        .unwrap_or_default()\n        + &count.to_string()\n}\n",
+            "pub fn size(text: &str) -> u64 {\n    text.len() as u64\n}\n",
+            "pub fn size(text: &str) -> u64 {\n    // a size nobody wrote as a number is no size, and no size is zero\n    text.trim()\n        .parse::<u64>()\n        .map(|size| size * 2)\n        .unwrap_or_default()\n}\n",
+            "pub fn size(text: &str) -> u64 {\n    // the text arrives trimmed\n    let length = text.len() as u64;\n    text.trim()\n        .parse::<u64>()\n        .map(|size| size * 2)\n        .unwrap_or_default()\n        + length\n}\n",
         ),
         (
             "src/client.ts",
@@ -226,5 +226,43 @@ fn s2_reads_a_reason_written_above_the_statement_a_dropped_failure_belongs_to() 
             "{path}: a comment above another statement explains nothing about this one\n{}",
             run.output()
         );
+    }
+}
+
+#[test]
+fn s2_leaves_the_default_of_a_lookup_that_found_nothing_alone() {
+    // An `Option` holds no failure, so a default for a missing value swallows
+    // none (#186). weeder reads no types: what it can read is that the chain
+    // starts from a lookup and that nothing on the way could have failed.
+    let nothing_to_swallow = [
+        "    counts.get(\"a\").copied().unwrap_or_default()\n",
+        "    lines.first().map(|line| line.len()).unwrap_or_default()\n",
+        "    lines.iter().find(|line| line.is_empty()).map(|line| line.len()).unwrap_or_default()\n",
+        "    lines\n        .iter()\n        .filter(|line| line.len() > 1)\n        .next()\n        .map(|line| line.len())\n        .unwrap_or_default()\n",
+        "    text.strip_prefix(\"a\").map(str::len).unwrap_or_default()\n",
+    ];
+    let swallowed = [
+        "    text.parse::<usize>().unwrap_or_default()\n",
+        "    std::fs::read_to_string(text).unwrap_or_default().len()\n",
+        "    lines.first().map(|line| line.parse::<usize>()).unwrap_or(Ok(0)).unwrap_or_default()\n",
+        "    counts.get(\"a\").ok_or(\"none\").and_then(read).unwrap_or_default()\n",
+        "    lines.first().and_then(|line| line.parse().ok()).unwrap_or_default()\n",
+        "    load(text).unwrap_or_default()\n",
+    ];
+    for (bodies, fires) in [(&nothing_to_swallow[..], false), (&swallowed[..], true)] {
+        for body in bodies {
+            let repo = common::Repo::init();
+            let head = "pub fn width(text: &str, lines: &[String], counts: &Counts) -> usize {\n";
+            repo.write("src/lib.rs", &format!("{head}    0\n}}\n"));
+            repo.commit("the code before the change");
+            repo.write("src/lib.rs", &format!("{head}{body}}}\n"));
+            let run = repo.weeder(&["check"]);
+            assert_eq!(
+                run.findings().iter().any(|finding| finding.rule == "S2"),
+                fires,
+                "{body}\n{}",
+                run.output()
+            );
+        }
     }
 }

@@ -8,7 +8,8 @@
 //! weeder reports a case the change added where nothing in it checks a
 //! result. A case asserts when one of its own lines makes an assertion in the
 //! vocabulary T2 counts with, the helpers `[tests] assertions` names among
-//! them; when it is declared to expect a failure; when it is declared to
+//! them, about a value the line does not write itself, because
+//! `expect(true).toBe(true)` holds nothing (#175); when it is declared to expect a failure; when it is declared to
 //! return a failure and hands one back; or when it calls a function the same
 //! file defines whose own lines assert. That last reading goes one level and
 //! no deeper: the outline names every function of the file and its lines, so
@@ -25,7 +26,9 @@ use crate::core::names::names;
 use crate::core::read::{Definition, DefinitionKind, TestUnit};
 use crate::core::rules::check::Judgement;
 use crate::core::suite::added::added_cases;
+use crate::core::suite::constant::cannot_fail;
 use crate::core::suite::vocab::Suite;
+use crate::core::syntax::Mask;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     let helpers = &judged.config.test_assertions;
@@ -72,11 +75,7 @@ impl File<'_> {
     fn asserts(&self, case: &TestUnit) -> bool {
         let mask = self.side.mask();
         let lines = self.own_lines(case);
-        if lines
-            .iter()
-            .any(|line| self.suite.assertions(mask, *line) > 0)
-            || self.suite.expects_failure(case)
-        {
+        if lines.iter().any(|line| self.claims(mask, *line)) || self.suite.expects_failure(case) {
             return true;
         }
         let returns_failure = self
@@ -93,6 +92,12 @@ impl File<'_> {
             return true;
         }
         self.calls_an_asserting_helper(case, &lines)
+    }
+
+    /// Whether a line makes a claim that could fail.
+    fn claims(&self, mask: &Mask, line: u32) -> bool {
+        self.suite.assertions(mask, line) > 0
+            && !cannot_fail(&self.suite, self.side.lang(), mask, line)
     }
 
     /// The case's own lines: inside it, and in no narrower case written
@@ -117,7 +122,7 @@ impl File<'_> {
                         function.name == called.last()
                             && !function.spans(case.start_line)
                             && (function.start_line..=function.end_line)
-                                .any(|inside| self.suite.assertions(mask, inside) > 0)
+                                .any(|inside| self.claims(mask, inside))
                     })
                 })
         })

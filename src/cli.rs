@@ -201,7 +201,7 @@ pub struct ScanArgs {
     #[arg(long, value_name = "path")]
     pub config: Option<PathBuf>,
     /// Ask the registries for the latest release of everything the manifests
-    /// pin, write .weeder/registry-snapshot.json, and scan against it.
+    /// pin, write .plotplot/weeder/registry-snapshot.json, and scan against it.
     #[arg(long)]
     pub refresh_snapshot: bool,
 }

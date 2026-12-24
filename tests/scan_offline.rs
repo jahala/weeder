@@ -85,7 +85,7 @@ fn a_scan_under_a_denied_network_leaves_clean_with_findings() {
 #[test]
 fn a_refresh_under_a_denied_network_says_the_registry_was_unreachable() {
     let repo = fixture(FETCHING_RULE, "rs", "fire");
-    let snapshot = repo.root().join(".weeder/registry-snapshot.json");
+    let snapshot = repo.root().join(".plotplot/weeder/registry-snapshot.json");
     let before = std::fs::read_to_string(&snapshot).expect("the fixture commits a snapshot");
 
     let run = denied(&repo, &["scan", FETCHING_FLAG, "--format", "sarif"]);

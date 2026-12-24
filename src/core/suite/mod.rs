@@ -8,7 +8,9 @@
 pub mod added;
 pub mod cases;
 pub mod claim;
+pub mod constant;
 pub mod marker;
 pub mod moved;
+pub mod retired;
 pub mod subject;
 pub mod vocab;

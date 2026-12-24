@@ -135,7 +135,7 @@ about the state, not about the change.
 | `--rules <ids>` | run these scan rules alone. Repeat the flag, or separate ids with a comma |
 | `--format <format>` | `sarif` or `table`, rather than choosing by what stdout is |
 | `--config <path>` | read `weeder.toml` from here instead of the repository root |
-| `--refresh-snapshot` | ask the registries for the latest release of everything the manifests pin, write `.weeder/registry-snapshot.json`, then scan against it |
+| `--refresh-snapshot` | ask the registries for the latest release of everything the manifests pin, write `.plotplot/weeder/registry-snapshot.json`, then scan against it |
 
 ```bash
 weeder scan --format sarif > hygiene.sarif
@@ -143,7 +143,7 @@ weeder scan --rules R1,R3
 weeder scan --refresh-snapshot
 ```
 
-R4 compares a pin against `.weeder/registry-snapshot.json`, a file the repository
+R4 compares a pin against `.plotplot/weeder/registry-snapshot.json`, a file the repository
 commits, and never against a registry: a scan that reached the network would
 answer differently on every machine. `--refresh-snapshot` is the one command that
 goes and asks, and it asks through `curl`. A refresh that reaches no registry at

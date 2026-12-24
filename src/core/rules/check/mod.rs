@@ -76,6 +76,16 @@ pub struct Judgement<'a> {
     /// the change took something out of a workflow, so a check it took out of
     /// one can be looked for in the rest. Empty everywhere else.
     pub workflows: &'a [c4::Workflow],
+    /// The files a manifest of the tree runs as programs, read only where the
+    /// change added a print one of them could answer for. Empty everywhere else.
+    pub programs: &'a BTreeSet<String>,
+}
+
+/// Whether the face has to read the manifests that name the programs a
+/// repository runs.
+#[must_use]
+pub fn asks_for_programs(changes: &[Change]) -> bool {
+    s3::asks_for_programs(changes)
 }
 
 /// Whether the face has to read the workflows the change left alone.

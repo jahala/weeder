@@ -391,3 +391,32 @@ fn with_locale<'a>(command: &'a mut Command, locale: &str, zone: &str) -> &'a mu
         .env("LANGUAGE", locale)
         .env("TZ", zone)
 }
+
+/// A scan of a real repository answers with hundreds of rows, and the first
+/// question is which rule and which document they come from (#82).
+#[test]
+fn the_table_ends_with_where_each_rules_findings_are() {
+    let repo = Repo::init();
+    let cited = |many: usize| -> String {
+        (0..many)
+            .map(|at| format!("- `src/gone_{at}.ts` did the work.\n"))
+            .collect()
+    };
+    repo.write("docs/ledger.md", &cited(5));
+    repo.write("docs/a.md", &cited(2));
+    repo.write("docs/b.md", &cited(2));
+    repo.write("docs/c.md", &cited(1));
+    repo.commit("the docs outlived the code");
+
+    let run = repo.weeder(&["scan", "--format", "table"]);
+    let lines: Vec<&str> = run.stdout.lines().collect();
+    assert_eq!(
+        lines[lines.len() - 2..],
+        [
+            "  R1  10 in 4 files: 5 in docs/ledger.md, 2 in docs/a.md, 2 in docs/b.md, 1 elsewhere",
+            "0 errors, 10 warnings, 0 notes"
+        ],
+        "{}",
+        run.stdout
+    );
+}

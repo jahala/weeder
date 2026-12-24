@@ -8,6 +8,7 @@ use crate::core::classify::{classify_file, FileKind};
 use crate::core::collection;
 use crate::core::glob;
 use crate::core::hierarchy::{self, Hierarchy};
+use crate::core::program;
 use crate::core::read::CallerSite;
 use crate::core::rules;
 use crate::core::settings;
@@ -167,4 +168,30 @@ pub(super) fn workflows(
         });
     }
     Ok(read)
+}
+
+/// The files the repository's manifests run as programs, read where the state
+/// is being judged, and only where a change added a print one of them could
+/// answer for.
+pub(super) fn programs(
+    root: &Path,
+    after: &Source,
+    changes: &[Change],
+    paths: &[String],
+) -> Result<BTreeSet<String>, String> {
+    if !rules::check::asks_for_programs(changes) {
+        return Ok(BTreeSet::new());
+    }
+    let manifests: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| program::is_manifest(path))
+        .collect();
+    let mut run = BTreeSet::new();
+    for (path, blob) in manifests.iter().zip(blobs(root, after, &manifests)?) {
+        if let Some(text) = blob.and_then(|blob| readable(path, &blob)) {
+            run.extend(program::run_by(path, &text));
+        }
+    }
+    Ok(run)
 }

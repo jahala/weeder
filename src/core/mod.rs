@@ -18,6 +18,7 @@ pub mod hook;
 pub mod law;
 pub mod names;
 pub mod pattern;
+pub mod program;
 pub mod prose;
 pub mod read;
 pub mod registry;

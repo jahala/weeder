@@ -40,7 +40,9 @@ use crate::core::sarif::{EXIT_BLOCKED, EXIT_CLEAN};
 use crate::core::suppress::{apply_suppressions, parse_inline_suppressions};
 use crate::core::unread;
 use crate::faces::check::allowance::{approval, complaint, refusal, restored, trailers};
-use crate::faces::check::evidence::{callers, collection, hierarchy, unread_paths, workflows};
+use crate::faces::check::evidence::{
+    callers, collection, hierarchy, programs, unread_paths, workflows,
+};
 use crate::faces::check::range::{
     arrivals, departures, range, read_diff, reads_untracked, set_aside, touched, SetAside,
 };
@@ -200,6 +202,7 @@ fn judge(request: &Request) -> Result<Verdict, String> {
     // would be two answers to one question.
     let collection = collection(&changes, &paths);
     let workflows = workflows(&root, &range.after, &changes, &paths)?;
+    let programs = programs(&root, &range.after, &changes, &paths)?;
     let mut findings = rules::check::evaluate(&rules::check::Judgement {
         changes: &changes,
         config: &config,
@@ -209,6 +212,7 @@ fn judge(request: &Request) -> Result<Verdict, String> {
         hierarchy: &hierarchy,
         collection: &collection,
         workflows: &workflows,
+        programs: &programs,
     });
     findings.extend(exclude::notices(&config, &excluded));
     findings.extend(unread::notice(&unread_paths(&changes)));

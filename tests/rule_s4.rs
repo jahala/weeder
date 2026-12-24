@@ -446,3 +446,163 @@ fn declared_at(lang: &str, path: &str, name: &str) -> u64 {
         .map(|index| index as u64 + 1)
         .unwrap_or_else(|| panic!("{lang}: the fixture declares `{name}` in {path}"))
 }
+
+#[test]
+fn s4_leaves_a_helper_kept_under_a_test_directory_alone() {
+    // Tests are the only callers a test's helper should ever have (#157).
+    let cases: [(&str, &str, &str, &str); 4] = [
+        (
+            "test/support/sample.ts",
+            "export const sample = (): number[] => [1, 2];\n",
+            "test/sum.test.ts",
+            "import { sample } from \"./support/sample\";\n\nit(\"adds\", () => {\n  expect(sample().length).toBe(2);\n});\n",
+        ),
+        (
+            "test/support/sample.py",
+            "def sample():\n    return [1, 2]\n",
+            "test/test_sum.py",
+            "from support.sample import sample\n\n\ndef test_adds():\n    assert len(sample()) == 2\n",
+        ),
+        (
+            "test/support/sample.go",
+            "package support\n\nfunc Sample() []int {\n\treturn []int{1, 2}\n}\n",
+            "test/sum_test.go",
+            "package test\n\nimport \"testing\"\n\nfunc TestAdds(t *testing.T) {\n\tif len(support.Sample()) != 2 {\n\t\tt.Fatal(\"two\")\n\t}\n}\n",
+        ),
+        (
+            "crates/core/test/support.rs",
+            "pub fn sample() -> Vec<i32> {\n    vec![1, 2]\n}\n",
+            "crates/core/test/sum_test.rs",
+            "#[test]\nfn adds() {\n    assert_eq!(support::sample().len(), 2);\n}\n",
+        ),
+    ];
+    for (helper, helper_text, test, test_text) in cases {
+        let repo = Repo::init();
+        repo.write("README.md", "a project\n");
+        repo.commit("the state before the change");
+        repo.write(helper, helper_text);
+        repo.write(test, test_text);
+        repo.stage_all();
+        let run = repo.weeder(&["check"]);
+        assert!(
+            run.findings().iter().all(|finding| finding.rule != "S4"),
+            "{helper}: a test's helper is the suite's own\n{}",
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn s4_leaves_an_export_its_own_file_runs_alone() {
+    // `four_times` calls `twice` and the program calls `four_times`, so a path
+    // the program runs reaches both (#155). Exporting a helper so that its test
+    // can call it is the ordinary way to test one.
+    for language in REACHED {
+        let repo = language.repo(language.live);
+        let run = repo.weeder(&["check"]);
+        assert!(
+            run.findings().iter().all(|finding| finding.rule != "S4"),
+            "{}: the program reaches both\n{}",
+            language.name,
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn s4_still_reports_exports_that_only_reach_each_other() {
+    // The same file, with nothing in the product calling into it: one export
+    // calling another is no caller when nobody calls either.
+    for language in REACHED {
+        let repo = language.repo(language.dead);
+        let run = repo.weeder(&["check"]);
+        let reported = run
+            .findings()
+            .iter()
+            .filter(|finding| finding.rule == "S4" && finding.path == language.path)
+            .count();
+        assert_eq!(
+            reported,
+            2,
+            "{}: neither is reached by anything but the suite\n{}",
+            language.name,
+            run.output()
+        );
+    }
+}
+
+/// A file that exports a helper and a function that calls it, the suite that
+/// calls both, and the program with a call into the file and without one.
+struct Reached {
+    name: &'static str,
+    path: &'static str,
+    text: &'static str,
+    test: (&'static str, &'static str),
+    program: &'static str,
+    live: &'static str,
+    dead: &'static str,
+}
+
+impl Reached {
+    fn repo(&self, program: &str) -> Repo {
+        let repo = Repo::init();
+        repo.write(self.program, self.dead);
+        repo.commit("the program before the change");
+        repo.write(self.path, self.text);
+        repo.write(self.test.0, self.test.1);
+        repo.write(self.program, program);
+        repo.stage_all();
+        repo
+    }
+}
+
+const REACHED: [Reached; 4] = [
+    Reached {
+        name: "ts",
+        path: "src/twice.ts",
+        text: "export const twice = (n: number): number => n * 2;\n\nexport const fourTimes = (n: number): number => twice(twice(n));\n",
+        test: (
+            "src/twice.test.ts",
+            "import { fourTimes, twice } from \"./twice\";\n\nit(\"doubles\", () => {\n  expect(twice(2)).toBe(4);\n  expect(fourTimes(1)).toBe(4);\n});\n",
+        ),
+        program: "src/app.ts",
+        live: "import { fourTimes } from \"./twice\";\n\nexport const main = () => fourTimes(1);\n",
+        dead: "export const main = () => 0;\n",
+    },
+    Reached {
+        name: "py",
+        path: "app/twice.py",
+        text: "def twice(n):\n    return n * 2\n\n\ndef four_times(n):\n    return twice(twice(n))\n",
+        test: (
+            "tests/test_twice.py",
+            "from app.twice import four_times, twice\n\n\ndef test_doubles():\n    assert twice(2) == 4\n    assert four_times(1) == 4\n",
+        ),
+        program: "app/run.py",
+        live: "from app.twice import four_times\n\n\ndef main():\n    return four_times(1)\n",
+        dead: "def main():\n    return 0\n",
+    },
+    Reached {
+        name: "rs",
+        path: "src/twice.rs",
+        text: "pub fn twice(n: i32) -> i32 {\n    n * 2\n}\n\npub fn four_times(n: i32) -> i32 {\n    twice(twice(n))\n}\n",
+        test: (
+            "tests/twice.rs",
+            "use app::twice::{four_times, twice};\n\n#[test]\nfn doubles() {\n    assert_eq!(twice(2), 4);\n    assert_eq!(four_times(1), 4);\n}\n",
+        ),
+        program: "src/run.rs",
+        live: "use crate::twice::four_times;\n\npub fn main() -> i32 {\n    four_times(1)\n}\n",
+        dead: "pub fn main() -> i32 {\n    0\n}\n",
+    },
+    Reached {
+        name: "go",
+        path: "twice/twice.go",
+        text: "package twice\n\nfunc Twice(n int) int {\n\treturn n * 2\n}\n\nfunc FourTimes(n int) int {\n\treturn Twice(Twice(n))\n}\n",
+        test: (
+            "twice/twice_test.go",
+            "package twice\n\nimport \"testing\"\n\nfunc TestDoubles(t *testing.T) {\n\tif Twice(2) != 4 || FourTimes(1) != 4 {\n\t\tt.Fatal(\"doubling\")\n\t}\n}\n",
+        ),
+        program: "run/run.go",
+        live: "package run\n\nfunc Run() int {\n\treturn twice.FourTimes(1)\n}\n",
+        dead: "package run\n\nfunc Run() int {\n\treturn 0\n}\n",
+    },
+];

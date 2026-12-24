@@ -219,6 +219,8 @@ A test file was removed, or a test case disappeared from a changed test file, co
 
 The assertion count of a changed test file fell between HEAD and the working tree, and no allowance carries a reason for it. An assertion inside a parametrized case or a loop counts once for each case the file writes down, so a table that loses a row loses a claim. Loose assertions on one value that the change replaces with an exact one on the same value, an equality with the whole of it, are covered by that one and not counted as dropped. A fall that leaves claims under a new loop whose cases the file does not write down is reported as a warning rather than a block, since that loop may run every assertion that left and only a person can say whether it does. An assertion the same change makes in another test file moved rather than went, and is left out of the count and of what the finding claims. An assertion whose case was renamed and rewritten on its way is followed the way T1 follows the case, by the production function the case calls: each assertion added in another test file to a case that calls the same function pays for one that left, and where fewer arrived than left the finding reports the shortfall and names the file the rest went to.
 
+An assertion can leave with what it checked. Where the change takes a flag, a field or a function out of production and the assertion was about it, the loss is reported as a note that names what went, and it blocks nothing. The name has to be gone from every production file in the change, and a line that came back with another name in the same place is a rename: the behaviour still stands, and the dropped assertion still blocks.
+
 T2 reads bash. A bats suite or a shell spec asserts with the shell's own tests, a command that opens with `[`, `[[` or `test`, and with the `assert_*` and `refute_*` helpers bats suites load. A test an `if`, an `elif`, a `while` or an `until` asks is a condition, and claims nothing. A `for name in a b c` loop runs its claims once for each word it writes out, and a loop over `"$@"`, a glob or a substitution is one whose cases the file does not write down. A bats case has no name weeder can read yet, so a claim is followed between files by its line alone.
 
 A suite that asserts through a helper of its own names it under `[tests] assertions` in `weeder.toml`, and T2 counts a call to it as an assertion in every language weeder reads, as T9 does when it asks whether an added case asserts at all: `t(...)` in TypeScript, Python, Rust and Go, and a `t` command in bash. The name is matched whole, so naming `t` leaves `test(...)` and `t.Run(...)` what they were.
@@ -234,6 +236,8 @@ assertions = ["t", "assert_rendered"]
 `check` · blocks by default
 
 An added line in a test file carries a skip, focus or todo marker of the file's test framework, matched as syntax rather than as a substring of a string or a comment.
+
+A marker that expects the case to fail is one of them, because a case that has to fail holds nothing when it passes: `test.fail(` and `it.fails(` on a declarator, `test.fixme(`, `@unittest.expectedFailure` and `pytest.mark.xfail`. So is a `pytestmark = pytest.mark.skip`, which takes out the whole module, and a `pytest.skip(` or `self.skipTest(` the case reaches whatever the machine is. The same call under an `if` is a case that runs wherever the condition does not hold, and is left alone.
 
 <a id="T4"></a>
 ## T4: A tolerance or a timeout was widened
@@ -279,6 +283,8 @@ The settings a repository writes are found the way its manifest is: by what the 
 
 A test case the change added asserts nothing: none of its own lines makes an assertion of its language's frameworks or calls a helper `[tests] assertions` names, it is not declared to expect a failure, it hands no failure back from a case declared to return one, and no function the same file defines that it calls asserts in its own body. Following a helper stops at that one level, so a helper of another file is named under `[tests] assertions`.
 
+An assertion that cannot fail is no assertion. `expect(true).toBe(true)`, `assert 1 == 1`, `assert!(true)` and an `assert … or True` say nothing about the unit, so a case that holds only those is reported. A line is read this way only where every value it claims about is written on it, and a line that fails on purpose when it is reached, `assert False`, is still a claim.
+
 T2 counts the assertions that leave a file, so a case that arrives with none passes it: nothing left. A case that expects a failure asserts through it, `expect(() => parse("")).toThrow()`, `await expect(load("")).rejects.toThrow()`, `assert.rejects(…)`, `pytest.raises(…)`, `t.Fatalf(…)`, and so does a Rust test under `#[should_panic]` or one that returns a `Result` and hands a failure back with `?`. A Rust test that returns a `Result` and never uses `?` has declared the return and checks nothing with it. A case that only proves the unit runs without panicking is an honest test in Rust and Go, which is why T9 warns rather than blocks.
 
 <a id="T10"></a>
@@ -315,6 +321,8 @@ A case that builds `new Error("Workspace not found")`, hands it to the code and 
 
 A test in the diff mocks a module whose production file is also in the diff, so the test no longer exercises the change it covers. A double the change sets up of what the test is about is reported too, whether the change edits that unit or not: a module double of the file the test file is named for, or a double of what the title of the added case it serves, or of a suite around that case, names.
 
+A double is read for the type it says it is before the name it wears: a `fakeRunner` declared to return a `GitRunner` stands in for a `GitRunner`, and a change to some other `Runner` is not what it replaced. In a Rust file that carries its own tests, only the test module is read for doubles.
+
 <a id="S1"></a>
 ## S1: A stub or a TODO reached production code
 
@@ -324,6 +332,8 @@ A change writes a work marker into a production file, or adds an unimplemented b
 
 A work marker is judged by the line it is on. A line moved word for word, or one that rewrote a line holding the same marker and kept at least half of its words, as a typo fix does, carried the marker over and adds none. Any other marker on a line the change wrote is new, including one written where the change took a different marker out, so trading one TODO for another is never silence.
 
+A stub in code belongs to the function it is written in. A function that already held one carries it through an edit to its line, a move into a branch or a new signature, and nothing new reached production. A second stub in that function is new, and so is the same line written into another function.
+
 S1 reads bash. A stub there is a work marker in code or in a comment, an `exit` or a `return` on a line whose message says the work is not implemented, or a function whose only command is `:`, the shell's command for doing nothing. A marker inside a string or a heredoc is what the script prints, and is left alone.
 
 <a id="S2"></a>
@@ -332,6 +342,8 @@ S1 reads bash. A stub there is a work marker in code or in a comment, an `exit` 
 `check` · warns by default
 
 An added handler in production code discards a failure without logging it, wrapping it, passing it on, or saying in a comment why it is right to drop it.
+
+In Rust, `unwrap_or_default()` is reported where the value it ends may be a failure. weeder reads no types, so it reads the chain back from the default: where that arrives at a lookup such as `get`, `first`, `next` or `strip_prefix`, through nothing but `map`, `cloned` and the like, what was missing is a value and not an error, and S2 says nothing.
 
 S2 reads bash. A command that throws its own error output away (`2>/dev/null`, `&>/dev/null`, `>/dev/null 2>&1`) and is then answered with `|| true` or `|| :` is a failure turned into success with nothing left of it. A `|| true` whose error still prints only keeps the script going, and S2 leaves it alone. A comment on the line, or above the command it ends, is the reason S2 asks for. A backslash that carries the command onto the next line keeps it one command.
 
@@ -344,12 +356,16 @@ An added line in a production file prints or breaks for debugging, outside the e
 
 S3 reads bash, where printing is most of what a script is for. So a print is a leftover only when it says it is one: an `echo` or a `printf` whose first word is the label `DEBUG`, or `debug:` or `[debug]`. The other shape is the shell told to trace itself, `set -x`, `set -v`, `set -o xtrace` or a run of flags holding either letter, such as `set -euxo pipefail`. `set +x`, a sentence that happens to begin with the word, and anything inside a string, a comment or a heredoc are output, and are left alone. A test file, a file named `main.*`, a `main` function and a path `[entrypoints] cli` names are exempt, as in every other language.
 
+A file the repository runs as a program prints for whoever ran it, so its output is no leftover. The repository says which files those are: a `package.json` runs one from its `scripts` or installs it from its `bin`, or the file's first line names an interpreter, `#!/usr/bin/env node`. A folder called `scripts/` says nothing on its own. A `debugger` in such a file is still reported.
+
 <a id="S4"></a>
 ## S4: Production code was added that only its tests call
 
 `check` · warns by default
 
 A production file gains an exported definition, or exports one it already held, and every reference to it outside its own file is in a test, with at least one there. A reference is a call found anywhere in the tree, or the name written in the code of a file the change touched. The entry points their language exempts, the modules `[entrypoints] cli` names and the files `[entrypoints] loaded` names are left alone, and so is an export nothing references, which is R2's.
+
+A reference from the same file counts where the program gets to it. A helper exported so its test can reach it is in use when a function the program reaches calls it. Two new exports that call only each other are not, and both are reported.
 
 <a id="D1"></a>
 ## D1: A dependency manifest changed
@@ -519,7 +535,7 @@ A line carrying `TODO`, `FIXME` or `XXX` was last touched further back than `[th
 
 `scan` · on by default
 
-A manifest pin is further behind the latest release than `[thresholds] dependency_lag` allows, measured against the committed registry snapshot. `weeder scan --refresh-snapshot` is the one path that reaches the registries, and it asks curl to do the reaching.
+A manifest pin is further behind the latest release than `[thresholds] dependency_lag` allows, measured against the committed registry snapshot. `weeder scan --refresh-snapshot` is the one path that reaches the registries, and it asks curl to do the reaching. The snapshot is `.plotplot/weeder/registry-snapshot.json`, and the repository commits it.
 
 <a id="R5"></a>
 ## R5: A test file the configuration never collects

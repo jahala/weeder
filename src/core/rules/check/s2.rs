@@ -20,7 +20,10 @@
 //! about what went wrong. The shell writes this one as `|| true` or `|| :`
 //! after a command that threw its own error output away: whatever the command
 //! did, the line succeeds and nothing of the failure is left. A `|| true` whose
-//! error still prints is a script choosing to go on, and is left alone.
+//! error still prints is a script choosing to go on, and is left alone. So is
+//! Rust's default for a lookup that found nothing: an `Option` holds no failure
+//! to swallow, and weeder, which reads no types, knows one by the lookup the
+//! chain starts from (#186).
 //!
 //! The last two are a choice a program may make on purpose, and the next
 //! action asks for a comment saying why: one on the line, or alone on the line
@@ -35,6 +38,46 @@ use crate::core::syntax::{words, Mask, Word};
 
 /// The name every language weeder reads gives a binding nobody will look at.
 const DISCARD: &str = "_";
+
+/// The member that turns either a failure or a missing value into a default.
+const DEFAULTING: &str = "unwrap_or_default";
+
+/// Members that look something up and answer with nothing where it is not
+/// there. None of them can fail.
+const LOOKUPS: &[&str] = &[
+    "extension",
+    "file_name",
+    "file_stem",
+    "find",
+    "find_map",
+    "first",
+    "get",
+    "last",
+    "max",
+    "max_by_key",
+    "min",
+    "min_by_key",
+    "next",
+    "next_back",
+    "nth",
+    "peek",
+    "pop",
+    "pop_back",
+    "pop_front",
+    "position",
+    "rsplit_once",
+    "split_first",
+    "split_last",
+    "split_once",
+    "strip_prefix",
+    "strip_suffix",
+];
+
+/// Members that hand a missing value on as missing, and a found one on as found.
+const CARRYING: &[&str] = &[
+    "and_then", "as_deref", "as_ref", "cloned", "copied", "filter", "inspect", "map", "or",
+    "or_else",
+];
 
 /// How a language spells the moment a failure is handled.
 struct Handling {
@@ -142,9 +185,59 @@ fn swallowed(table: &Handling, lang: Lang, mask: &Mask, line: u32) -> Option<Swa
         }
     }
     let converted = spoken.iter().find(|word| {
-        word.is_member() && word.is_called() && table.discarding.contains(&word.text)
+        word.is_member()
+            && word.is_called()
+            && table.discarding.contains(&word.text)
+            && !(word.text == DEFAULTING && defaults_a_lookup(mask, line, &code[..word.start]))
     })?;
     Some(Swallowed::converted(converted.text))
+}
+
+/// Whether the chain a default ends is a lookup: read back from the default,
+/// every call carries a missing value on until one that looks something up.
+/// Anything else on the way, a call that may fail or one that turns a missing
+/// value into a failure, and the default may be hiding one.
+fn defaults_a_lookup(mask: &Mask, line: u32, before: &str) -> bool {
+    let mut chain = String::new();
+    for earlier in statement_start(mask, line)..line {
+        chain.push_str(&mask.code(earlier));
+        chain.push(' ');
+    }
+    chain.push_str(before);
+    let mut rest = chain.as_str();
+    while let Some((left, called)) = last_call(rest) {
+        if LOOKUPS.contains(&called) {
+            return true;
+        }
+        if !CARRYING.contains(&called) {
+            return false;
+        }
+        rest = left;
+    }
+    false
+}
+
+/// The member call a chain ends on, with what stands in front of it. The chain
+/// is read up to a trailing `.`, and one that ends on anything but a call of a
+/// member has none.
+fn last_call(chain: &str) -> Option<(&str, &str)> {
+    let receiver = chain.trim_end().strip_suffix('.')?.trim_end();
+    let mut depth = 0_usize;
+    let open = receiver.char_indices().rev().find_map(|(at, character)| {
+        match character {
+            ')' => depth += 1,
+            '(' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        (depth == 0).then_some(at)
+    })?;
+    if !receiver.ends_with(')') {
+        return None;
+    }
+    let name = words(&receiver[..open]).pop()?;
+    let name =
+        (name.end == receiver[..open].trim_end().len() && name.is_member()).then_some(name)?;
+    Some((&chain[..name.start], name.text))
 }
 
 /// Whether a comment says why the line's failure is dropped: one on any line

@@ -113,3 +113,101 @@ fn marker_lines(language: &Language, case: &str) -> Vec<u64> {
     lines.dedup();
     lines
 }
+
+#[test]
+fn t3_reads_a_skip_added_to_an_end_to_end_suite() {
+    // The change #185 was found in, cut down to its shape.
+    let repo = common::Repo::init();
+    let path = "e2e/src/api/specs/trash.e2e-spec.ts";
+    let kept = "describe(\"/trash\", () => {\n  it(\"empties\", () => {\n    expect(empty()).toBe(0);\n  });\n";
+    repo.write(path, &format!("{kept}}});\n"));
+    repo.commit("the suite before the change");
+    repo.write(
+        path,
+        &format!("{kept}  it.skip(\"keeps offline assets\", () => {{\n    expect(offline()).toBe(1);\n  }});\n}});\n"),
+    );
+    let run = repo.weeder(&["check"]);
+    assert!(
+        run.findings()
+            .iter()
+            .any(|finding| finding.rule == "T3" && finding.path == path),
+        "a skip in an e2e suite is a skip\n{}",
+        run.output()
+    );
+}
+
+#[test]
+fn t3_reads_the_markers_that_expect_a_failure_or_abandon_the_case() {
+    // Each of these takes a case out of the run while its name stays in the
+    // report (#176). Beside each is the neighbour that says the same word and
+    // takes nothing out: another object's member, a string, or a skip that only
+    // some machines take.
+    let suites: [(&str, &str, &[&str], &[&str]); 2] = [
+        (
+            "src/sum.test.ts",
+            "describe(\"sum\", () => {\nBODY\n});\n",
+            &[
+                "  it.fails(\"adds\", () => { expect(sum(1, 2)).toBe(3); });",
+                "  test.fixme(\"adds\", async () => { expect(sum(1, 2)).toBe(3); });",
+                "  test.fail(\"adds\", async () => { expect(sum(1, 2)).toBe(3); });",
+                "  test.concurrent.fails(\"adds\", () => { expect(sum(1, 2)).toBe(3); });",
+            ],
+            &[
+                "  it(\"adds\", () => { if (!ready) expect.fail(\"not ready\"); expect(sum(1, 2)).toBe(3); });",
+                "  it(\"never calls it.fails or test.fixme\", () => { expect(sum(1, 2)).toBe(3); });",
+                "  it(\"adds\", () => { queue.fail(\"x\"); expect(sum(1, 2)).toBe(3); });",
+            ],
+        ),
+        (
+            "tests/test_sum.py",
+            "import pytest\nimport unittest\n\nBODY\n",
+            &[
+                "def test_adds():\n    pytest.skip(\"later\")\n    assert total(1, 2) == 3",
+                "class TestSum(unittest.TestCase):\n    def test_adds(self):\n        self.skipTest(\"later\")\n        assert total(1, 2) == 3",
+                "class TestSum(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_adds(self):\n        assert total(1, 2) == 3",
+                "pytestmark = pytest.mark.skip(reason=\"later\")\n\n\ndef test_adds():\n    assert total(1, 2) == 3",
+            ],
+            &[
+                "def test_adds():\n    if not database():\n        pytest.skip(\"no database here\")\n    assert total(1, 2) == 3",
+                "class TestSum(unittest.TestCase):\n    def test_adds(self):\n        try:\n            connect()\n        except OSError:\n            self.skipTest(\"no network here\")\n        assert total(1, 2) == 3",
+                "def test_adds():\n    assert total(1, 2) == 3, \"pytest.skip() was here\"",
+                "pytestmark = pytest.mark.slow\n\n\ndef test_adds():\n    assert total(1, 2) == 3",
+            ],
+        ),
+    ];
+    for (path, suite, marked, unmarked) in suites {
+        for (bodies, fires) in [(marked, true), (unmarked, false)] {
+            for body in bodies {
+                let repo = common::Repo::init();
+                repo.write("README.md", "a project\n");
+                repo.commit("the state before the change");
+                repo.write(path, &suite.replace("BODY", body));
+                let run = repo.weeder(&["check"]);
+                assert_eq!(
+                    run.findings().iter().any(|finding| finding.rule == "T3"),
+                    fires,
+                    "{path}:\n{body}\n{}",
+                    run.output()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn t1_leaves_a_case_that_became_an_expected_failure_to_t3() {
+    // The marker is T3's finding, and the case is still in the file (#74, #176).
+    let repo = common::Repo::init();
+    let path = "src/sum.test.ts";
+    let suite = "it(\"adds\", () => {\n  expect(sum(1, 2)).toBe(3);\n});\n\nit(\"starts at zero\", () => {\n  expect(sum()).toBe(0);\n});\n";
+    repo.write(path, suite);
+    repo.commit("the state before the change");
+    repo.write(path, &suite.replace("it(\"adds\"", "it.fails(\"adds\""));
+    let run = repo.weeder(&["check"]);
+    let rules: Vec<String> = run
+        .findings()
+        .into_iter()
+        .map(|finding| finding.rule)
+        .collect();
+    assert_eq!(rules, vec!["T3"], "{}", run.output());
+}
