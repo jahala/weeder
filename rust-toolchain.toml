@@ -1,0 +1,8 @@
+# The one place the Rust version is written (#165). rustup reads it in every
+# checkout, on a developer's machine and on every runner, so a new clippy arrives
+# as a change to this line and never overnight. Dependabot proposes the bump;
+# tests/workflows.rs holds every workflow to it.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

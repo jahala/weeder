@@ -3,6 +3,7 @@
 #
 # Ecosystems present in weeder:
 #   - cargo  (root Cargo.toml, the binary crate; tilth-core is a git dependency pinned by rev and is bumped by hand)
+#   - rust-toolchain (rust-toolchain.toml, the one Rust version)
 #   - npm    (npm/package.json, the download wrapper)
 #   - github-actions (workflow action versions)
 version: 2
@@ -24,6 +25,12 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
+
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
 
   - package-ecosystem: npm
     directory: /npm

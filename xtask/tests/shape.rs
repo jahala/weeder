@@ -23,7 +23,7 @@
 
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -192,27 +192,30 @@ fn go_history() -> Repo {
     repo
 }
 
-/// The binary the campaign judges with, built once for the whole suite so the
-/// runs do not queue behind one another for the build lock.
+/// The binary the campaign judges with, asked for once for the whole suite so
+/// the runs do not queue behind one another for the build lock. It is the one a
+/// workspace test run has already built, on the profile this suite was built on:
+/// a second profile would cost every fresh run another compile of weeder, and
+/// which cases are caught does not turn on how the code was optimised.
 fn weeder() -> &'static PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .expect("the workspace root")
-            .to_path_buf();
-        let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()))
-            .current_dir(&root)
-            .args(["build", "--release", "--quiet", "--bin", "weeder"])
-            .status()
-            .expect("cargo should be on PATH");
-        assert!(status.success(), "the release binary should build");
-        let binary = common::binary()
-            .parent()
-            .and_then(|debug| debug.parent())
-            .expect("the target directory")
-            .join("release")
-            .join(format!("weeder{}", std::env::consts::EXE_SUFFIX));
+            .expect("the workspace root");
+        let beside = common::binary();
+        let folder = beside.parent().expect("the folder the build writes");
+        let mut build =
+            Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()));
+        build
+            .current_dir(root)
+            .args(["build", "--quiet", "--bin", "weeder"]);
+        if folder.ends_with("release") {
+            build.arg("--release");
+        }
+        let status = build.status().expect("cargo should be on PATH");
+        assert!(status.success(), "the binary should build");
+        let binary = folder.join(format!("weeder{}", std::env::consts::EXE_SUFFIX));
         assert!(binary.exists(), "{} should be built", binary.display());
         binary
     })

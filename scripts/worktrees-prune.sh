@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Remove the helper worktrees whose work has landed (#133).
 #
-#   bash scripts/worktrees-prune.sh [repository] [--report]
+#   bash scripts/worktrees-prune.sh [repository] [--report] [--mine]
 #
 # A helper agent works in a worktree under `.claude/worktrees/`, and each one
 # builds a `target/` of its own, three to four gigabytes. Once its branch has
@@ -16,6 +16,13 @@
 # has not landed, or one a running session holds locked. A merged worktree with
 # work left in it is named, and the run exits 1 so a person reads it.
 #
+# The lock on a helper's worktree names the session that started the helper, not
+# the helper. Run from inside that session, the lock is the caller's own (#144),
+# and it says nothing about whether the helper finished, since one started in the
+# background may still be at work. So such a worktree is named with the way to
+# release it, and --mine releases every one of them: pass it once the helpers
+# have reported.
+#
 # With --report it removes nothing and names what it would, which is what
 # scripts/check/worktrees.sh runs: exit 1 while anything merged is left behind.
 set -euo pipefail
@@ -23,9 +30,11 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 
 repo="$root"
 report=false
+mine=false
 for argument in "$@"; do
   case "$argument" in
     --report) report=true ;;
+    --mine) mine=true ;;
     *) repo="$argument" ;;
   esac
 done
@@ -38,6 +47,16 @@ fi
 git -C "$repo" rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
   echo "$base is not a commit in $repo, so nothing can be known to have landed" >&2
   exit 3
+}
+
+# Whether a process is one this script runs inside.
+encloses() {
+  local at=$$
+  while [ -n "$at" ] && [ "$at" -gt 1 ]; do
+    [ "$at" != "$1" ] || return 0
+    at="$(ps -o ppid= -p "$at" 2>/dev/null | tr -d ' ')"
+  done
+  return 1
 }
 
 left=0
@@ -59,7 +78,12 @@ settle() {
   fi
   local pid
   pid="$(printf '%s' "$lock" | grep -oE 'pid [0-9]+' | grep -oE '[0-9]+' || true)"
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+  if [ -n "$pid" ] && encloses "$pid"; then
+    if ! $mine; then
+      echo "locked by this session itself (pid $pid), left alone: $path ($name). once its helper has reported, pass --mine"
+      return 0
+    fi
+  elif [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     echo "in use by a running session (pid $pid), left alone: $path ($name)"
     return 0
   fi

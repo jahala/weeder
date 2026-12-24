@@ -48,9 +48,7 @@ answers="$(git ls-remote "$source_url" \
   "refs/tags/$version^{}" "refs/tags/$version" "refs/heads/$version" 2>/dev/null || true)"
 sha="$(printf '%s\n' "$answers" | awk -v peeled="refs/tags/$version^{}" '$2 == peeled {print $1; exit}')"
 [ -n "$sha" ] || sha="$(printf '%s\n' "$answers" | head -1 | cut -f1)"
-named=1
 if [ -z "$sha" ]; then
-  named=0
   sha="$(git ls-remote "$source_url" HEAD 2>/dev/null | head -1 | cut -f1 || true)"
 fi
 [ -n "$sha" ] || {
@@ -59,18 +57,7 @@ fi
 }
 
 checkout="${WEEDER_UMBRELLA_CACHE:-${TMPDIR:-/tmp}}/weeder-umbrella-$sha"
-if [ ! -f "$checkout/.brand/identity.md" ]; then
-  if [ "$named" -eq 1 ]; then
-    git clone -q --depth 1 --branch "$version" "$source_url" "$checkout"
-  else
-    git clone -q --depth 1 "$source_url" "$checkout"
-  fi
-fi
-have="$(git -C "$checkout" rev-parse HEAD)"
-[ "$have" = "$sha" ] || {
-  echo "$checkout is at $have, not the $sha the source answered for $version" >&2
-  exit 3
-}
+bash "$root/scripts/checkout-at.sh" "$source_url" "$sha" "$checkout" || exit 3
 
 declared="$(sed -n 's/^|[[:space:]]*Brand Version[[:space:]]*|[[:space:]]*\([^|]*[^| ]\)[[:space:]]*|.*$/\1/p' \
   "$checkout/.brand/identity.md" | head -1)"

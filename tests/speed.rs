@@ -13,11 +13,10 @@
 //! has on the slower machine.
 //!
 //! The budget is measured on the release binary, because that is the one people
-//! run. When these tests are themselves built in release, the binary beside them
-//! is already it; otherwise the release binary is built first and measured. The
-//! CI workflow runs the whole suite a second time on the release profile, and
-//! `scripts/check/run.sh` runs this file there too, so the number a loop cites
-//! is the number CI holds and not a debug build's.
+//! run. The timed tests are compiled on the release profile alone, where the binary
+//! beside them is already it. The CI workflow runs the whole suite a second time
+//! on that profile, and `scripts/check/run.sh` runs this file there too, so the
+//! number a loop cites is the number CI holds and not a debug build's.
 //!
 //! Every sample is printed. A machine under load can miss any single deadline,
 //! so the assertion is on the median of a handful of runs, and the numbers
@@ -38,8 +37,6 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use weeder::core::catalogue;
@@ -93,52 +90,11 @@ const JUDGING: [&str; 2] = ["check", "--staged"];
 /// change so the run being timed is the same change either way.
 const NOTHING_JUDGED: &str = "nothing.toml";
 
-/// The release binary, built if the test binary beside it is not one itself.
-/// Nothing here measures a debug build: the numbers would be somebody else's.
-/// The tests here run in threads of one process and would otherwise each start
-/// a cargo of their own, so the build happens once and the rest read the answer.
-fn release_binary() -> &'static Path {
-    static BINARY: OnceLock<PathBuf> = OnceLock::new();
-    BINARY.get_or_init(built_release)
-}
-
-fn built_release() -> PathBuf {
-    let built = common::binary();
-    let profile = built
-        .parent()
-        .expect("the built binary sits in a profile directory");
-    if profile.file_name().is_some_and(|name| name == "release") {
-        return built;
-    }
-    let target = profile
-        .parent()
-        .expect("a profile directory sits in a target directory");
-    let release = target
-        .join("release")
-        .join(built.file_name().unwrap_or_default());
-    build_release(target);
-    assert!(
-        release.is_file(),
-        "the release build should leave a binary at {}",
-        release.display()
-    );
-    release
-}
-
-/// `cargo build --release`, into the same target directory the test binary came
-/// from, so a caller who moved that directory is still measuring their own tree.
-fn build_release(target: &Path) {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let status = Command::new(cargo)
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")))
-        .env("CARGO_TARGET_DIR", target)
-        .args(["build", "--release", "--bin", "weeder"])
-        .status()
-        .expect("cargo should be on PATH");
-    assert!(
-        status.success(),
-        "the release binary should build: {status}"
-    );
+/// The binary the budget is measured on: the one built beside this suite. The
+/// timed tests exist on the release profile alone, so it is a release build, and
+/// `the_binary_measured_is_the_one_the_harness_names` holds it to that.
+fn release_binary() -> PathBuf {
+    common::binary()
 }
 
 /// One timed run of `weeder check --staged` in a repository, with everything the
@@ -294,7 +250,7 @@ fn an_ordinary_change_is_judged_in_under_two_hundred_milliseconds() {
     for (rule, lang) in ORDINARY_CASES {
         let repo = fixture(rule, lang, "fire");
         let case = format!("{rule}/{lang}");
-        let taken = settled(&case, &repo, binary, &JUDGING);
+        let taken = settled(&case, &repo, &binary, &JUDGING);
         assert!(
             taken < ORDINARY,
             "{case} took {}ms, and the budget is {}ms",
@@ -321,7 +277,7 @@ fn the_worst_change_anybody_stages_leaves_the_budget_room_to_spare() {
     );
 
     let (allowed, machine) = budget();
-    let taken = settled("worst case", &repo, binary, &JUDGING);
+    let taken = settled("worst case", &repo, &binary, &JUDGING);
     assert!(
         taken < allowed,
         "the worst case took {}ms on {machine}, where it has {}ms",
@@ -358,10 +314,10 @@ fn turning_the_rules_on_does_not_read_an_unreadable_file_again() {
     let reading = settled(
         "unreadable, nothing judged",
         &repo,
-        binary,
+        &binary,
         &["check", "--staged", "--config", NOTHING_JUDGED],
     );
-    let judging = settled("unreadable, every rule", &repo, binary, &JUDGING);
+    let judging = settled("unreadable, every rule", &repo, &binary, &JUDGING);
 
     assert!(
         judging < reading.mul_f32(READ_AGAIN),
@@ -456,18 +412,29 @@ fn the_evidence_runner_asks_for_the_release_profile() {
     );
 }
 
-/// `weeder_command_in` is the harness's way to the debug binary; this suite goes
-/// through `command_in` with the release one instead, and this holds the two to
-/// the same binary name so a rename cannot leave the budget measuring nothing.
+/// The budget says something about the binary people run only while the binary
+/// under the clock is a release build and the same one the rest of the suite
+/// drives, so a rename or a moved profile cannot leave it measuring another.
+#[cfg(not(debug_assertions))]
 #[test]
 fn the_binary_measured_is_the_one_the_harness_names() {
     let harness = weeder_command_in(Path::new(env!("CARGO_MANIFEST_DIR")), &[]);
-    let named = Path::new(harness.get_program())
-        .file_name()
-        .expect("the harness names a binary");
+    let measured = release_binary();
     assert_eq!(
-        release_binary().file_name(),
-        Some(named),
+        Path::new(harness.get_program()),
+        measured,
         "the budget measures a different binary than the rest of the suite"
+    );
+    assert!(
+        measured.is_file(),
+        "the build should leave a binary at {}",
+        measured.display()
+    );
+    assert!(
+        measured
+            .parent()
+            .is_some_and(|folder| folder.ends_with("release")),
+        "{} is not a release build",
+        measured.display()
     );
 }
