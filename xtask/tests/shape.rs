@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use common::{Bench, Repo, Run};
+use common::{suite, Bench, Repo, Run};
 
 /// The library the histories are written around, so a commit has code to change
 /// and the suites have something to be about.
@@ -464,4 +464,55 @@ fn empty_of_files(directory: &std::path::Path) {
             std::fs::remove_file(&path).expect("a file the test's own bench holds");
         }
     }
+}
+
+/// A public pull request is measured on a machine with no key to a private
+/// repository, and says so rather than failing at the fetch.
+#[test]
+fn a_campaign_asked_for_the_public_sources_leaves_the_private_ones_alone() {
+    let repo = Repo::init();
+    repo.write("tests/unit.rs", &suite(3));
+    repo.commit("the suite begins");
+    repo.write("src/lib.rs", "pub fn one() -> u32 {\n    1\n}\n");
+    repo.commit("a change beside it");
+    let bench = Bench::new();
+    let held = bench.path().join("held.toml");
+    let nowhere = bench.path().join("nowhere").display().to_string();
+    std::fs::write(
+        &held,
+        format!(
+            "[[repo]]\nname = \"held\"\nsource = '{nowhere}'\ntip = \"{}\"\nprivate = true\n",
+            repo.tip()
+        ),
+    )
+    .expect("the bench is writable");
+    let (held, binary) = (held.display().to_string(), weeder().display().to_string());
+    let asked = [
+        "--corpus",
+        &held,
+        "--binary",
+        &binary,
+        "--rule",
+        "T1",
+        "--language",
+        "rs",
+        "--cases",
+        "1",
+        "--commits",
+        "3",
+    ];
+
+    let whole = bench.mutate("probe", &repo, &asked);
+    whole.failed();
+    assert!(whole.stderr.contains("held"), "{}", whole.stderr);
+
+    let mut public = asked.to_vec();
+    public.push("--public");
+    let run = bench.mutate("probe", &repo, &public);
+    run.succeeded();
+    assert!(
+        run.stdout.contains("held is private"),
+        "what was left out is named:\n{}",
+        run.stdout
+    );
 }

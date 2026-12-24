@@ -12,6 +12,10 @@
 //! and a real range, so what the script reads is what git writes, renames
 //! included. Anything it cannot place as prose is code, and so is a range git
 //! cannot answer for.
+//!
+//! The same script says whether a change can move what weeder catches. Only such
+//! a change runs the recall campaign, which no other test stands in for: a rule
+//! can lose a shape with every fixture still passing (#202).
 
 mod common;
 
@@ -20,8 +24,9 @@ use std::path::Path;
 use common::Repo;
 
 /// A repository whose first commit holds `base`, and whose second makes the
-/// change `change` writes. The answer is the script's, for the range between.
-fn answer(base: &[(&str, &str)], change: impl Fn(&Repo)) -> String {
+/// change `change` writes. The answer is what the script says under `name`, for
+/// the range between.
+fn answer(name: &str, base: &[(&str, &str)], change: impl Fn(&Repo)) -> String {
     let repo = Repo::init();
     for (path, text) in base {
         repo.write(path, text);
@@ -30,11 +35,11 @@ fn answer(base: &[(&str, &str)], change: impl Fn(&Repo)) -> String {
     let from = repo.head();
     change(&repo);
     repo.commit("the change");
-    run(&repo, &from, "HEAD")
+    run(&repo, name, &from, "HEAD")
 }
 
-/// The script's one line, run inside the repository on a range.
-fn run(repo: &Repo, base: &str, head: &str) -> String {
+/// The one line the script writes under a name, run inside the repository on a range.
+fn run(repo: &Repo, name: &str, base: &str, head: &str) -> String {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/ci-changes.sh");
     let output = common::bash(&script)
         .arg(base)
@@ -47,7 +52,14 @@ fn run(repo: &Repo, base: &str, head: &str) -> String {
         "the script exits 0 whatever it decides: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let asked = format!("{name}=");
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with(&asked))
+        .collect();
+    assert_eq!(lines.len(), 1, "one answer for {name}:\n{said}");
+    lines[0].to_string()
 }
 
 const CODE: &[(&str, &str)] = &[
@@ -57,7 +69,7 @@ const CODE: &[(&str, &str)] = &[
 
 #[test]
 fn a_change_made_only_of_prose_is_not_code() {
-    let said = answer(CODE, |repo| {
+    let said = answer("code", CODE, |repo| {
         for path in [
             "README.md",
             "docs/rules.md",
@@ -69,7 +81,7 @@ fn a_change_made_only_of_prose_is_not_code() {
             repo.write(path, "words, rewritten\n");
         }
     });
-    assert_eq!(said, "code=false\n");
+    assert_eq!(said, "code=false");
 }
 
 #[test]
@@ -83,12 +95,12 @@ fn one_path_outside_prose_makes_the_change_code() {
         "garden.json",
         "scripts/check/run.sh",
     ] {
-        let said = answer(CODE, |repo| {
+        let said = answer("code", CODE, |repo| {
             repo.write("README.md", "# notes, rewritten\n");
             repo.write(path, "changed\n");
         });
         assert_eq!(
-            said, "code=true\n",
+            said, "code=true",
             "{path} changes what the release suite runs"
         );
     }
@@ -103,8 +115,10 @@ fn markdown_the_suite_reads_is_code() {
         "fixtures/adversarial/C1/agents/fire/after/AGENTS.md",
         "tests/fixtures/notes.md",
     ] {
-        let said = answer(CODE, |repo| repo.write(path, "the law, rewritten\n"));
-        assert_eq!(said, "code=true\n", "{path} is read by the suite");
+        let said = answer("code", CODE, |repo| {
+            repo.write(path, "the law, rewritten\n")
+        });
+        assert_eq!(said, "code=true", "{path} is read by the suite");
     }
 }
 
@@ -114,6 +128,7 @@ fn markdown_the_suite_reads_is_code() {
 #[test]
 fn a_rename_out_of_code_is_code() {
     let said = answer(
+        "code",
         &[
             (
                 "src/notes.rs",
@@ -130,7 +145,7 @@ fn a_rename_out_of_code_is_code() {
             repo.remove("src/notes.rs");
         },
     );
-    assert_eq!(said, "code=true\n");
+    assert_eq!(said, "code=true");
 }
 
 #[test]
@@ -138,7 +153,43 @@ fn a_range_git_cannot_answer_for_is_code() {
     let repo = Repo::init();
     repo.write("README.md", "# notes\n");
     repo.commit("the base");
-    assert_eq!(run(&repo, "no-such-ref", "HEAD"), "code=true\n");
+    for name in ["code", "recall"] {
+        assert_eq!(
+            run(&repo, name, "no-such-ref", "HEAD"),
+            format!("{name}=true")
+        );
+    }
+}
+
+#[test]
+fn only_what_can_move_what_weeder_catches_asks_for_the_campaign() {
+    let said = |path: &str| {
+        answer("recall", CODE, |repo| {
+            repo.write("README.md", "# notes, rewritten\n");
+            repo.write(path, "changed\n");
+        })
+    };
+    for path in [
+        "src/core/suite/moved.rs",
+        "src/faces/check/range.rs",
+        "xtask/src/mutate/shape.rs",
+        "xtask/recall-bar.txt",
+        "docs/calibration/corpus-rs.toml",
+        "scripts/check/recall-bar.sh",
+        "Cargo.lock",
+        "Cargo.toml",
+    ] {
+        assert_eq!(said(path), "recall=true", "{path} can move recall");
+    }
+    for path in [
+        "docs/rules.md",
+        "docs/calibration/judgements.toml",
+        "tests/speed.rs",
+        ".github/workflows/windows.yml",
+        "npm/install.js",
+    ] {
+        assert_eq!(said(path), "recall=false", "{path} cannot");
+    }
 }
 
 /// A path is read whole even with a newline in it. Read line by line, this one
@@ -147,8 +198,10 @@ fn a_range_git_cannot_answer_for_is_code() {
 #[cfg(unix)]
 #[test]
 fn a_path_is_read_whole_even_with_a_newline_in_it() {
-    let said = answer(CODE, |repo| repo.write("docs/one\ntwo.rs", "words\n"));
-    assert_eq!(said, "code=false\n");
+    let said = answer("code", CODE, |repo| {
+        repo.write("docs/one\ntwo.rs", "words\n")
+    });
+    assert_eq!(said, "code=false");
 }
 
 /// A job's block in the workflow: the lines indented under its header, up to
@@ -170,7 +223,7 @@ fn job(workflow: &str, name: &str) -> String {
 }
 
 #[test]
-fn the_workflow_skips_only_the_latency_job_and_only_on_prose() {
+fn the_workflow_runs_each_costly_job_where_the_change_can_move_it() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/workflows/ci.yml");
     let workflow = std::fs::read_to_string(&path).expect("the CI workflow should be readable");
 
@@ -193,6 +246,20 @@ fn the_workflow_skips_only_the_latency_job_and_only_on_prose() {
             "if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.code != 'false')"
         ),
         "latency skips a pull request of prose, and nothing else, a failed answer included:\n{latency}"
+    );
+
+    let recall = job(&workflow, "recall");
+    assert!(
+        recall.contains("needs: changes")
+            && recall.contains(
+                "if: always() && github.event_name == 'pull_request' && needs.changes.outputs.recall != 'false'"
+            )
+            && recall.contains("bash scripts/check/recall-bar.sh --public"),
+        "a pull request that can move recall is held to the bar, a failed answer included:\n{recall}"
+    );
+    assert!(
+        changes.contains("recall: ${{ steps.paths.outputs.recall }}"),
+        "the changes job hands both answers on:\n{changes}"
     );
 
     let check = job(&workflow, "check");

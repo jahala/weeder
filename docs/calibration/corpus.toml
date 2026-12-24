@@ -11,6 +11,10 @@
 # wherever these sources are reachable. `cargo xtask calibrate --repo
 # <name>=<source>@<sha>` points an entry somewhere else, which is how the suites
 # run against a history they built themselves.
+#
+# `private = true` marks a source only its owner's machines can fetch. A run asked
+# for `--public` leaves it out and says so, which is how a pull request is
+# measured on a runner that holds no key to it.
 
 [[repo]]
 name = "tilth"
@@ -26,6 +30,7 @@ tip = "49c9177c01bef7b51aa74c05ef5a1e514b3a93f9"
 name = "tend2"
 source = "https://github.com/jahala/tend.git"
 tip = "51035a5c827b1a8c2f49049f07487dcfac9036c6"
+private = true
 
 [[repo]]
 name = "copeca"

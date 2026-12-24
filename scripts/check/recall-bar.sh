@@ -10,6 +10,10 @@
 # then held to is arithmetic and coverage — every recall is its own hits over
 # its own cases, every rule the binary carries has a figure in every language,
 # and a rule that blocks has real cases behind its figure rather than a dash.
+#
+# `--public` holds the same bar to the sources anybody can fetch, on a runner
+# with no key to the others. That is a smaller measurement than the report's, so
+# it is taken on a copy of the report and leaves the one in the tree alone.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
@@ -29,11 +33,26 @@ report="docs/calibration-2026-09.md"
 run="${WEEDER_RECALL_CACHE:-${TMPDIR:-/tmp}/weeder-recall-corpus}"
 mkdir -p "$run"
 
+sources=()
+case "${1:-}" in
+  "") ;;
+  --public)
+    sources=(--public)
+    cp "$report" "$run/public.md"
+    report="$run/public.md"
+    ;;
+  *)
+    echo "usage: recall-bar.sh [--public]" >&2
+    exit 3
+    ;;
+esac
+
 if ! cargo xtask mutate \
   --cases "$cases" \
   --commits "$commits" \
   --out "$report" \
-  --json "$run/bar.json"; then
+  --json "$run/bar.json" \
+  ${sources[@]+"${sources[@]}"}; then
   echo "the campaign could not run, so there is no recall to hold to a bar." >&2
   exit 3
 fi
@@ -161,6 +180,8 @@ for rule in BLOCKING:
                 f"{rule} in {language}: {measured:.1f}% is under the {BAR:.0f}% bar "
                 f"({row['misses']} of {row['cases']} missed)"
             )
+            # Named here as well as in the report, which a CI run throws away.
+            complaints += re.findall(rf"^- {rule} · {language} · .+$", section, re.M)
 
 # Every warn-level rule is reported, in every language: a figure, or a reason
 # there is none. Warn rules aim at 80 percent, and one under it is named here
