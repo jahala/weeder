@@ -5,7 +5,8 @@
 //! along, and nobody lost anything: there is nothing left for them to hold. The
 //! claim that a thing is gone has to be hard to make by accident, because it
 //! excuses a check, so four things have to be true. The change took out a line
-//! that declares the name. No production file in the change still says it. No
+//! that declares the name. No production file still says it, in the change or in
+//! the rest of the repository, which the face asks for these names alone. No
 //! line the change added to production is that line with another name in the
 //! same place, which is a rename and leaves the behaviour standing. And the
 //! assertion reaches the name the way a caller does, as a member, a call or a
@@ -15,10 +16,61 @@
 use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
-use crate::core::classify::FileKind;
+use crate::core::classify::{FileKind, Lang};
 use crate::core::read::DefinitionKind;
 use crate::core::suite::claim::Claim;
 use crate::core::syntax::{words, Mask, Word};
+
+/// What the production files a change left alone say of the names it took out.
+///
+/// A name nobody asked about is not known to be gone, so it excuses nothing.
+#[derive(Debug, Default)]
+pub struct Elsewhere {
+    /// The names the tree was asked about.
+    asked: BTreeSet<String>,
+    /// The ones it still says.
+    said: BTreeSet<String>,
+}
+
+impl Elsewhere {
+    #[must_use]
+    pub fn of(asked: BTreeSet<String>) -> Elsewhere {
+        Elsewhere {
+            asked,
+            said: BTreeSet::new(),
+        }
+    }
+
+    /// Whether there is nothing left to look for: no name was asked about, or
+    /// every one of them has been found.
+    #[must_use]
+    pub fn is_settled(&self) -> bool {
+        self.said.len() == self.asked.len()
+    }
+
+    /// Reads one production file the change left alone.
+    pub fn read(&mut self, lang: Lang, content: &str) {
+        if !self
+            .asked
+            .iter()
+            .any(|name| content.contains(name.as_str()))
+        {
+            return;
+        }
+        let mask = Mask::of(lang, content);
+        for line in 1..=mask.line_count() {
+            for word in words(&mask.outside_comments(line)) {
+                if self.asked.contains(word.text) {
+                    self.said.insert(word.text.to_string());
+                }
+            }
+        }
+    }
+
+    fn is_gone(&self, name: &str) -> bool {
+        self.asked.contains(name) && !self.said.contains(name)
+    }
+}
 
 /// The names a change took out of production.
 #[derive(Debug, Default)]
@@ -70,6 +122,18 @@ impl Retired {
         found.fields.retain(gone);
         found.definitions.retain(gone);
         found
+    }
+
+    /// The names the rest of the repository has to be asked about.
+    pub(crate) fn names(self) -> BTreeSet<String> {
+        self.fields.into_iter().chain(self.definitions).collect()
+    }
+
+    /// Leaves only the names the rest of the repository says no more either.
+    pub(crate) fn gone_from(mut self, elsewhere: &Elsewhere) -> Retired {
+        self.fields.retain(|name| elsewhere.is_gone(name));
+        self.definitions.retain(|name| elsewhere.is_gone(name));
+        self
     }
 
     /// The retired name a claim is about, where it is about one.

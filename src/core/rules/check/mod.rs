@@ -15,6 +15,7 @@ use crate::core::finding::{Detection, Finding};
 use crate::core::hierarchy::Hierarchy;
 use crate::core::read::CallerSite;
 use crate::core::rules::report;
+use crate::core::suite::retired::Elsewhere;
 
 pub mod c1;
 pub mod c2;
@@ -79,6 +80,16 @@ pub struct Judgement<'a> {
     /// The files a manifest of the tree runs as programs, read only where the
     /// change added a print one of them could answer for. Empty everywhere else.
     pub programs: &'a BTreeSet<String>,
+    /// What the production files the change left alone say of the names it took
+    /// out, read only where a test file gave up an assertion as well.
+    pub elsewhere: &'a Elsewhere,
+}
+
+/// The names the rest of production has to be asked about before an assertion
+/// on one of them is let go.
+#[must_use]
+pub fn names_in_question(changes: &[Change], helpers: &[String]) -> BTreeSet<String> {
+    t2::names_in_question(changes, helpers)
 }
 
 /// Whether the face has to read the manifests that name the programs a

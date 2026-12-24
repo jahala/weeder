@@ -67,6 +67,7 @@ use crate::core::rules::check::Judgement;
 use crate::core::suite::claim::{answered, claims, unanswered, Claim, Said};
 use crate::core::suite::moved::{self, Ledger, Offer};
 use crate::core::suite::retired::Retired;
+use crate::core::suite::vocab::Suite;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
@@ -103,7 +104,9 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
             fall.follow_calls(change, kept, ledger);
         }
         if fall.remaining > 0 && !fall.stranded.is_empty() {
-            fall.let_go(retired.get_or_insert_with(|| Retired::of(changes)));
+            fall.let_go(
+                retired.get_or_insert_with(|| Retired::of(changes).gone_from(judged.elsewhere)),
+            );
         }
         if fall.remaining > 0 {
             found.push(fall.finding(change));
@@ -112,6 +115,28 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         }
     }
     found
+}
+
+/// The names the change took out of production, where a test file in it gave up
+/// a line that asserts. Before a claim on one of them is let go, the face asks
+/// the files the change left alone whether they still say it.
+#[must_use]
+pub fn names_in_question(changes: &[Change], helpers: &[String]) -> BTreeSet<String> {
+    let gave_up = changes
+        .iter()
+        .filter(|change| change.before.holds_tests())
+        .any(|change| {
+            let mask = change.before.mask();
+            let suite = Suite::of(change.before.lang(), mask).counting(helpers);
+            change
+                .removed()
+                .any(|(line, _)| suite.assertions(mask, line) > 0)
+        });
+    if gave_up {
+        Retired::of(changes).names()
+    } else {
+        BTreeSet::new()
+    }
 }
 
 /// A claim a file in this change did not make before it and makes now, and the

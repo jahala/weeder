@@ -1100,6 +1100,54 @@ fn an_assertion_on_what_production_still_has_is_a_loss() {
     }
 }
 
+/// A name gone from the files the change touched may still be read by one it did
+/// not. The product still says it there, so what the check held is broken and
+/// not retired, and the check that would have shown it blocks.
+#[test]
+fn an_assertion_on_what_an_untouched_file_still_reads_is_a_loss() {
+    const READERS: [(&str, &str); 4] = [
+        (
+            "src/send.ts",
+            "export const kept = (body: Body) => body.store;\n",
+        ),
+        (
+            "src/send.py",
+            "def kept(body):\n    return body[\"store\"]\n",
+        ),
+        (
+            "src/send.rs",
+            "pub fn kept(body: &Request) -> bool {\n    body.store\n}\n",
+        ),
+        (
+            "send.go",
+            "package request\n\nfunc Kept(body Request) bool {\n\treturn body.Store\n}\n",
+        ),
+    ];
+    for (feature, (path, reader)) in FEATURES.iter().zip(READERS) {
+        let lang = feature.lang;
+        for (case, text, level) in [
+            ("read", reader.to_string(), "error"),
+            (
+                "only in a comment",
+                format!("{}store Store\n", if lang == "py" { "# " } else { "// " }),
+                "note",
+            ),
+        ] {
+            let repo = common::Repo::init();
+            repo.write(feature.code, feature.with);
+            repo.write(feature.suite, feature.checked);
+            repo.write(path, &text);
+            repo.commit("the feature before the change");
+            repo.write(feature.code, feature.without);
+            repo.write(feature.suite, feature.unchecked);
+            let run = repo.weeder(&["check"]);
+            let found = t2(run.findings());
+            assert_eq!(found.len(), 1, "{lang}, {case}\n{}", run.output());
+            assert_eq!(found[0].level, level, "{lang}, {case}\n{}", run.output());
+        }
+    }
+}
+
 /// A loss is not hidden behind a removal: a check on what stayed, dropped in
 /// the same change, still blocks, and it is the only one counted.
 #[test]
