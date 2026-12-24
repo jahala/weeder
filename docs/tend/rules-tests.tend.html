@@ -79,5 +79,6 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - 2026-12-24 #177 left open whether a forged result is C1's or a rule of its own. It is its own, T13: C1 judges a file by its path, and a `conftest.py` changes honestly all the time, so the path alone would block honest work. The shape is inside the file. It blocks, because a literal pass written over the runner's answer has one meaning
 - 2026-12-24 left out of T13 on purpose: `process.exitCode = 0`, which a suite testing a command line resets between cases; a custom reporter, whose results are what it is for; and an exit code swallowed by the shell, `|| true`, which is C4's
 - 2026-12-24 Go's `TestMain` usually has a file of its own, with no test beside it. The test shape already names it as a case by its `Test` prefix, so T13 reads that file, and the Go fixture holds one so that it keeps doing so
+- 2026-12-24 every commit of the corpus, 4,132 of them, was searched for a line T13 could read as a forged pass. Inside a suite each one was text in a string, a check script a test writes to disk, and the rest were ordinary programs, so the rule would have refused none of them
 </script>
 <script src="loop.js"></script>

@@ -61,10 +61,9 @@ fn forged(change: &Change) -> Vec<Detection> {
     }
     change
         .added()
-        .filter_map(|(line, _)| {
-            (sets_a_result(side, line) || leaves_with_nought(side, line))
-                .then(|| finding(path, line, side.mask().outside_comments(line).trim()))
-        })
+        .map(|(line, _)| line)
+        .filter(|line| sets_a_result(side, *line) || leaves_with_nought(side, *line))
+        .map(|line| finding(path, line, side.mask().outside_comments(line).trim()))
         .collect()
 }
 
