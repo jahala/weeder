@@ -22,6 +22,12 @@
 //! empty value. The reader's outline says where each body starts and ends, the
 //! change says the body is new, and the finding lands on the statement itself.
 //!
+//! A stub belongs to the function it is written in. One that function already
+//! held is carried along by a change that edits its line, moves it into a branch
+//! or alters the signature above it, and nothing new reaches production; a
+//! second one in the same function is new, and so is the same line written into
+//! another function (#187).
+//!
 //! One empty body is not a stub at all. Python states a shape by writing a
 //! signature and no body, so the methods of a protocol and of an abstract base
 //! are types rather than work left over: there is nothing there to finish, and
@@ -128,6 +134,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 pub fn types_in_question(changes: &[Change]) -> BTreeSet<String> {
     changes
         .iter()
+        .filter(|change| hierarchy::holds_a_contract(&change.after.outline))
         .flat_map(stubs)
         .filter_map(|found| found.contract.map(|contract| contract.base))
         .collect()
@@ -156,16 +163,19 @@ fn stubs(change: &Change) -> Vec<Found> {
     let lang = change.after.lang();
     let mask = change.after.mask();
     let gained = gained_markers(change);
-    let mut found: Vec<(u32, Stub)> = change
+    let mut signals: BTreeMap<u32, Stub> = change
         .added()
-        .filter_map(|(line, _)| {
-            let stub = match gained.get(&line) {
-                Some(word) => Stub::marker(word),
-                None => signal_on(lang, mask, line)?,
-            };
-            Some((line, stub))
-        })
+        .filter_map(|(line, _)| Some((line, signal_on(lang, mask, line)?)))
         .collect();
+    for line in carried_signals(lang, change, &signals) {
+        signals.remove(&line);
+    }
+    signals.extend(
+        gained
+            .into_iter()
+            .map(|(line, word)| (line, Stub::marker(word))),
+    );
+    let mut found: Vec<(u32, Stub)> = signals.into_iter().collect();
     // A body that does nothing is found through the outline rather than line by
     // line, so it arrives out of order and may land on a line a marker already
     // spoke for.
@@ -210,7 +220,6 @@ fn contract_at(outline: &Outline, line: u32) -> Option<Contract> {
 /// them, each as often as it is written.
 fn markers(mask: &Mask, line: u32) -> Vec<&'static str> {
     words(&mask.outside_literals(line))
-        .into_iter()
         .filter_map(|word| {
             WORK_MARKERS
                 .iter()
@@ -273,6 +282,88 @@ fn gained_markers(change: &Change) -> BTreeMap<u32, &'static str> {
     found
 }
 
+/// The added lines whose unfinished signal their function already held.
+///
+/// A function that held some number of signals carries that many: first the ones
+/// on lines the change left alone, then one on a line that rewrote a line with a
+/// signal on it, then the rest in the order they are written. A signal outside
+/// every function is carried only by the line it rewrote.
+fn carried_signals(lang: Lang, change: &Change, signals: &BTreeMap<u32, Stub>) -> BTreeSet<u32> {
+    if signals.is_empty() {
+        return BTreeSet::new();
+    }
+    let (before, after) = (change.before.mask(), change.after.mask());
+    let added: BTreeSet<u32> = change.added().map(|(line, _)| line).collect();
+    let rewrote: BTreeMap<u32, u32> = change
+        .replacements()
+        .iter()
+        .map(|replacement| (replacement.new_line, replacement.old_line))
+        .collect();
+    let on_a_signal = |line: &u32| {
+        rewrote
+            .get(line)
+            .is_some_and(|old| signal_on(lang, before, *old).is_some())
+    };
+    let within = |mask: &Mask, function: &Definition| {
+        (function.start_line..=function.end_line)
+            .filter(|line| signal_on(lang, mask, *line).is_some())
+            .collect::<Vec<u32>>()
+    };
+    let mut carried = BTreeSet::new();
+    let mut asked: BTreeSet<u32> = BTreeSet::new();
+    for line in signals.keys() {
+        let Some(function) = hierarchy::enclosing_function(&change.after.outline, *line) else {
+            if on_a_signal(line) {
+                carried.insert(*line);
+            }
+            continue;
+        };
+        if !asked.insert(function.start_line) {
+            continue;
+        }
+        let Some(earlier) = same_function(change, function) else {
+            continue;
+        };
+        let (new, kept): (Vec<u32>, Vec<u32>) = within(after, function)
+            .into_iter()
+            .partition(|line| added.contains(line));
+        let owed = within(before, earlier).len().saturating_sub(kept.len());
+        let (first, rest): (Vec<u32>, Vec<u32>) =
+            new.into_iter().partition(|line| on_a_signal(line));
+        carried.extend(first.into_iter().chain(rest).take(owed));
+    }
+    carried
+}
+
+/// The function a function was before the change: the one of its name, inside a
+/// type of the same name where it is a method, or the one whose declaration its
+/// own declaration rewrote.
+fn same_function<'a>(change: &'a Change, function: &Definition) -> Option<&'a Definition> {
+    let owner = |outline: &'a Outline, function: &Definition| {
+        hierarchy::enclosing_type(outline, function).map(|owner| owner.name.as_str())
+    };
+    let within = owner(&change.after.outline, function);
+    let earlier = change.before.outline.flatten();
+    let functions = || {
+        earlier
+            .iter()
+            .copied()
+            .filter(|earlier| earlier.kind == DefinitionKind::Function)
+    };
+    functions()
+        .find(|earlier| {
+            earlier.name == function.name && owner(&change.before.outline, earlier) == within
+        })
+        .or_else(|| {
+            let old = change
+                .replacements()
+                .iter()
+                .find(|replacement| replacement.new_line == function.start_line)?
+                .old_line;
+            functions().find(|earlier| earlier.start_line == old)
+        })
+}
+
 /// Whether a rewritten line kept at least half of the words of the line it
 /// replaced, counted over both: the words the two share, against every word
 /// either holds.
@@ -289,14 +380,13 @@ fn kept_most_words(before: &str, after: &str) -> bool {
 /// that says as much.
 fn signal_on(lang: Lang, mask: &Mask, line: u32) -> Option<Stub> {
     let code = mask.code(line);
-    let spoken = words(&code);
-    if let Some(word) = spoken.iter().enumerate().find_map(|(at, word)| {
+    if let Some(word) = words(&code).find_map(|word| {
         let handed = UNFINISHED_TOKENS.contains(&word.text)
             && !word.is_member()
-            && handed_out(&code, &spoken[..at]);
+            && handed_out(&code, word.start);
         let macro_call = lang == Lang::Rust
             && UNFINISHED_MACROS.contains(&word.text)
-            && is_macro_call(&code, word);
+            && is_macro_call(&code, &word);
         (handed || macro_call).then_some((word, macro_call))
     }) {
         // A macro is quoted back with the `!` that makes it one, so the reader
@@ -314,7 +404,7 @@ fn signal_on(lang: Lang, mask: &Mask, line: u32) -> Option<Stub> {
         Lang::Bash => SHELL_RAISING,
         _ => RAISING,
     };
-    let raising = spoken.iter().any(|word| failing.contains(&word.text));
+    let raising = words(&code).any(|word| failing.contains(&word.text));
     if raising && says_unfinished(&mask.literals(line)) {
         return Some(Stub::announcement());
     }
@@ -337,7 +427,8 @@ fn is_macro_call(code: &str, word: &Word<'_>) -> bool {
 /// an `instanceof`, an `isinstance(` and a `catch` reach no such keyword, and
 /// neither does `return error instanceof NotImplemented`, whose answer is the
 /// check rather than the error.
-fn handed_out(code: &str, before: &[Word<'_>]) -> bool {
+fn handed_out(code: &str, name: usize) -> bool {
+    let before: Vec<Word<'_>> = words(&code[..name]).collect();
     for word in before.iter().rev() {
         if HANDING_OUT.contains(&word.text) {
             return true;
@@ -378,6 +469,11 @@ fn empty_bodies(lang: Lang, mask: &Mask, change: &Change) -> Vec<(u32, Stub)> {
             continue;
         }
         if declares_a_type(lang, mask, &change.after.outline, definition) {
+            continue;
+        }
+        let was_empty = same_function(change, definition)
+            .is_some_and(|earlier| does_nothing(lang, change.before.mask(), earlier).is_some());
+        if was_empty {
             continue;
         }
         found.push((line, Stub::empty_body(&definition.name, &statement)));

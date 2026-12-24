@@ -44,6 +44,14 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # The evidence scripts that need nothing but the tree and the weeder just
+      # built. They hold the docs to the code, and one of them had been failing
+      # for weeks before anybody earned its stamp again.
+      - run: |
+          for name in adding-a-rule docs-sarif docs-tend2-seam metric platform-gates readme ruling-record; do
+            echo "== $name"
+            bash "scripts/check/$name.sh"
+          done
 
   # Whether a pull request changed code or only prose (#35). The check job
   # runs either way, because the self-check judges every file in the tree and

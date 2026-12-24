@@ -44,6 +44,12 @@
 //! the files they moved into, because a sentence a reader can disprove in one
 //! click costs more than the finding is worth.
 //!
+//! A claim can also leave with the thing it was about. A flag taken out of the
+//! product takes the checks on it along, and there is nothing left for them to
+//! hold, so those are reported as a note that names the flag and stop nobody;
+//! [`retired`] says what has to be true for that. A claim dropped beside them
+//! is still a claim dropped, and is counted alone.
+//!
 //! A claim can also be made stronger rather than kept. Three loose claims on
 //! one value, that it contains this, that and the other, replaced by one claim
 //! that the value equals the whole of what it should be, are not two claims
@@ -60,6 +66,8 @@ use crate::core::prose::{counted, quoted};
 use crate::core::rules::check::Judgement;
 use crate::core::suite::claim::{answered, claims, unanswered, Claim, Said};
 use crate::core::suite::moved::{self, Ledger, Offer};
+use crate::core::suite::retired::Retired;
+use crate::core::suite::vocab::Suite;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
@@ -81,24 +89,54 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     // they were about. That is read only where a file still owes claims, since
     // most changes leave none stranded.
     let mut trail: Option<(BTreeSet<String>, Ledger)> = None;
+    let mut retired: Option<Retired> = None;
     let mut found = Vec::new();
     for (change, fall) in changes.iter().zip(falls) {
         let Some(mut fall) = fall else {
             continue;
         };
         if fall.remaining > 0 && !fall.stranded.is_empty() {
-            let (kept, ledger) = trail.get_or_insert_with(|| {
-                let kept = moved::kept(changes);
-                let ledger = offers(changes, &arrived, &spent, &kept);
-                (kept, ledger)
+            let (rehomed, ledger) = trail.get_or_insert_with(|| {
+                let rehomed = moved::functions_that_moved(changes);
+                let ledger = offers(changes, &arrived, &spent, &rehomed);
+                (rehomed, ledger)
             });
-            fall.follow_calls(change, kept, ledger);
+            fall.follow_calls(change, rehomed, ledger);
+        }
+        if fall.remaining > 0 && !fall.stranded.is_empty() {
+            fall.let_go(
+                retired.get_or_insert_with(|| Retired::of(changes).gone_from(judged.elsewhere)),
+            );
         }
         if fall.remaining > 0 {
             found.push(fall.finding(change));
+        } else if fall.gone.count > 0 {
+            found.push(fall.farewell(change));
         }
     }
     found
+}
+
+/// The names the change took out of production, where a test file in it gave up
+/// a line that asserts. Before a claim on one of them is let go, the face asks
+/// the files the change left alone whether they still say it.
+#[must_use]
+pub fn names_in_question(changes: &[Change], helpers: &[String]) -> Retired {
+    let gave_up = changes
+        .iter()
+        .filter(|change| change.before.holds_tests())
+        .any(|change| {
+            let mask = change.before.mask();
+            let suite = Suite::of(change.before.lang(), mask).counting(helpers);
+            change
+                .removed()
+                .any(|(line, _)| suite.assertions(mask, line) > 0)
+        });
+    if gave_up {
+        Retired::of(changes)
+    } else {
+        Retired::default()
+    }
 }
 
 /// A claim a file in this change did not make before it and makes now, and the
@@ -121,14 +159,54 @@ struct Fall {
     /// The claims that left and that no case and no line followed, each with
     /// the part of its weight still owed.
     stranded: Vec<Claim>,
+    /// The claims that left with what they were about, and the names of it.
+    gone: Followed,
     unproven: bool,
 }
 
 impl Fall {
+    /// Sets aside the claims about what the change took out of production. No
+    /// more is left owing than the claims about something else come to, and no
+    /// less, so a loss beside a removal is still the loss it was.
+    fn let_go(&mut self, retired: &Retired) {
+        let mut owed: usize = 0;
+        for claim in &self.stranded {
+            match retired.held_by(claim) {
+                Some(name) => {
+                    self.gone.count = self.gone.count.saturating_add(claim.weight);
+                    self.gone.into.insert(name);
+                }
+                None => owed = owed.saturating_add(claim.weight),
+            }
+        }
+        if self.gone.count > 0 {
+            self.remaining = self.remaining.min(owed);
+        }
+    }
+
+    /// The note for a file whose lost claims all left with what they held.
+    fn farewell(&self, change: &Change) -> Detection {
+        Detection {
+            stamp: Stamp::Override(Level::Note),
+            message: Message {
+                what: format!(
+                    "{} went out of this file with {}, which the same change took out of production: it made {} and now makes {}.",
+                    counted(self.gone.count, "assertion"),
+                    quoted(&self.gone.into),
+                    self.before,
+                    self.after
+                ),
+                why: "a check on something that no longer exists has nothing left to hold, so what shrank is the product and its suite together.".to_string(),
+                next: "read the removal: if the behaviour lives on under another name, check it again there.".to_string(),
+            },
+            ..self.finding(change)
+        }
+    }
+
     /// Pays for the stranded claims out of the claims added in other test
     /// files to cases that call the function the stranded claim's case called.
     /// What is paid is a claim that moved; what is not is still dropped.
-    fn follow_calls(&mut self, change: &Change, kept: &BTreeSet<String>, ledger: &mut Ledger) {
+    fn follow_calls(&mut self, change: &Change, rehomed: &BTreeSet<String>, ledger: &mut Ledger) {
         // A case is read for what it calls once, however many claims it made.
         let mut read: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         for claim in &self.stranded {
@@ -140,7 +218,7 @@ impl Fall {
             };
             let calls = read
                 .entry(case.start_line)
-                .or_insert_with(|| moved::exercised(&change.before, case, kept));
+                .or_insert_with(|| moved::exercised(&change.before, case, rehomed));
             let paid = ledger.pay(&self.path, calls, claim.weight.min(self.remaining));
             self.remaining -= paid.amount;
             self.moved.count = self.moved.count.saturating_add(paid.amount);
@@ -167,12 +245,12 @@ impl Fall {
 
 /// What every test file the change touched offers to pay for claims that
 /// followed their function: each arrival still unspent, in a case that calls
-/// one of the functions the change kept.
+/// one of the functions the change moved.
 fn offers(
     changes: &[Change],
     arrived: &[Arrival],
     spent: &[usize],
-    kept: &BTreeSet<String>,
+    rehomed: &BTreeSet<String>,
 ) -> Ledger {
     // A case is read for what it calls once, however many claims it makes.
     let mut read: BTreeMap<(usize, u32), BTreeSet<String>> = BTreeMap::new();
@@ -188,7 +266,7 @@ fn offers(
         };
         let calls = read
             .entry((arrival.change, case.start_line))
-            .or_insert_with(|| moved::exercised(side, case, kept));
+            .or_insert_with(|| moved::exercised(side, case, rehomed));
         if weight > 0 && !calls.is_empty() {
             offers.push(Offer {
                 path: arrival.path.clone(),
@@ -256,6 +334,10 @@ fn dropped(change: &Change, made: &Made, arrived: &[Arrival], spent: &mut [usize
         remaining,
         moved,
         stranded,
+        gone: Followed {
+            count: 0,
+            into: BTreeSet::new(),
+        },
         unproven,
     })
 }

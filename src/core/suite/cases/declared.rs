@@ -13,7 +13,7 @@ use crate::core::suite::cases::cursor::{
 use crate::core::suite::cases::loops::body_after;
 use crate::core::suite::cases::tables::{entries_at, named_entries, runs_over, HOPS};
 use crate::core::suite::marker;
-use crate::core::syntax::{words, Mask};
+use crate::core::syntax::{words, Mask, Word};
 
 /// The names that declare a case where the language spells one as a call. The
 /// words that group cases rather than declare one are not here: a suite that
@@ -117,7 +117,6 @@ fn decorator_table(mask: &Mask, opened: u32, end: u32) -> Option<usize> {
             (opened..end).find_map(|at| {
                 let code = mask.code(at);
                 words(&code)
-                    .into_iter()
                     .filter(|word| !word.is_member() && !word.is_called())
                     .filter(|word| word.after != Some('=') && word.after != Some('.'))
                     .find_map(|word| named_entries(Lang::Python, mask, word.text, opened, HOPS))
@@ -144,7 +143,7 @@ pub(super) fn classes(mask: &Mask) -> Vec<(Block, Vec<Handed>)> {
 /// Whether a line of Python declares a class.
 fn declares_a_class(code: &str) -> bool {
     words(code)
-        .first()
+        .next()
         .is_some_and(|word| word.text == PYTHON_CLASS)
 }
 
@@ -201,7 +200,7 @@ fn declares_a_marked_case(lang: Lang, mask: &Mask, line: u32) -> bool {
 /// Whether a line declares a case, in the grammar of the language that wrote it.
 /// A case handed a table through `each` is declared by the line that hands it.
 fn declares_a_case(lang: Lang, code: &str) -> bool {
-    let spoken = words(code);
+    let spoken: Vec<Word<'_>> = words(code).collect();
     match lang {
         Lang::TypeScript | Lang::JavaScript => {
             spoken.iter().any(|word| {
@@ -232,7 +231,7 @@ pub(super) fn decorated_declarations(mask: &Mask) -> Vec<Driver> {
     let mut found = Vec::new();
     for line in 1..=mask.line_count() {
         let code = mask.code(line);
-        let spoken = words(&code);
+        let spoken: Vec<Word<'_>> = words(&code).collect();
         let declares = match spoken.first() {
             Some(word) if word.text == PYTHON_DECLARATION || word.text == PYTHON_CLASS => true,
             Some(word) if word.text == PYTHON_ASYNC => spoken
@@ -303,9 +302,8 @@ pub(super) fn case_attributes(mask: &Mask) -> Vec<Driver> {
     let mut found = Vec::new();
     for line in 1..=mask.line_count() {
         let code = mask.code(line);
-        let Some(keyword) = words(&code)
-            .into_iter()
-            .find(|word| word.text == RUST_DECLARATION && !word.is_member())
+        let Some(keyword) =
+            words(&code).find(|word| word.text == RUST_DECLARATION && !word.is_member())
         else {
             continue;
         };
@@ -446,7 +444,7 @@ fn test_macros(mask: &Mask) -> Vec<(String, Block)> {
     let mut found = Vec::new();
     for at in 1..=mask.line_count() {
         let code = mask.code(at);
-        let spoken = words(&code);
+        let spoken: Vec<Word<'_>> = words(&code).collect();
         let Some(index) = spoken
             .iter()
             .position(|word| word.text == MACRO_KEYWORD && word.after == Some('!'))

@@ -279,9 +279,7 @@ const COMMIT_VALUE_LONG: [&str; 14] = [
 /// options, which is where a command can move git somewhere else, or take its
 /// hooks away without ever writing `--no-verify`.
 fn commit(command: &[String]) -> Option<Commit> {
-    if shell::program(command) != "git" {
-        return None;
-    }
+    let command = shell::launched(command, "git")?;
 
     let mut directories = Vec::new();
     let mut bypass = None;

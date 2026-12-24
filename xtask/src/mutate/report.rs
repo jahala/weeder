@@ -54,7 +54,7 @@ struct Row {
 
 impl Row {
     fn recall(&self) -> Option<f64> {
-        (self.cases > 0).then(|| self.hits as f64 * 100.0 / self.cases as f64)
+        (self.cases > 0).then_some(self.hits as f64 * 100.0 / self.cases as f64)
     }
 }
 

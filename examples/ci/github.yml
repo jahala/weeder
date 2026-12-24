@@ -29,10 +29,12 @@ permissions:
   contents: read
 
 # A newer push cancels the run for the one before it, so the comment always
-# carries the verdict on the newest commit.
+# carries the verdict on the newest commit. A review waits its turn instead: code
+# scanning answers weeder's findings with a review of its own, and that must not
+# cancel the run that sent them.
 concurrency:
   group: weeder-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   weeder:

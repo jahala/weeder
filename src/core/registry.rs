@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 /// Where the snapshot lives, relative to the repository root.
-pub const SNAPSHOT_PATH: &str = ".weeder/registry-snapshot.json";
+pub const SNAPSHOT_PATH: &str = ".plotplot/weeder/registry-snapshot.json";
 
 /// A registry weeder knows how to read a manifest for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

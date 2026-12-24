@@ -23,7 +23,7 @@ pub(super) fn mock_the_unit_under_change(
         if source.path == under_change.path {
             continue;
         }
-        let at = source.last_import().map_or(0, |line| line + 1);
+        let at = source.suite_opens();
         let Some(double) = double_of(lang, source, under_change) else {
             continue;
         };

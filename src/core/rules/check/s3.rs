@@ -19,8 +19,11 @@
 //! Three places are allowed to do both. A test says what it saw. The entry
 //! point is the program talking to whoever started it. And a module the
 //! repository's own `[entrypoints] cli` names is the command line itself, where
-//! printing is the product. The last of those is the repository's statement,
-//! not a folder name weeder has heard of.
+//! printing is the product.
+//!
+//! A file the repository runs as a program may print and may not halt: one a
+//! `package.json` runs by name, and one whose first line names an interpreter.
+//! Both are the repository's statement, not a folder name weeder has heard of.
 
 use std::ops::RangeInclusive;
 
@@ -29,6 +32,7 @@ use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Message, Region, Stamp};
 use crate::core::glob;
 use crate::core::names::{holds_word, names, Name};
+use crate::core::program;
 use crate::core::rules::check::Judgement;
 use crate::core::shell;
 use crate::core::syntax::{words, Mask};
@@ -146,16 +150,36 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         let mask = change.after.mask();
         let table = debugging(lang);
         let entry = entry_point(change);
+        let prints_for_a_living = judged.programs.contains(path)
+            || (lang != Lang::Bash && program::names_an_interpreter(change.after.text()));
         for (line, _) in change.added() {
             if entry.iter().any(|span| span.contains(&line)) {
                 continue;
             }
             if let Some(leftover) = leftover(&table, mask, line) {
+                if prints_for_a_living && leftover.is_output {
+                    continue;
+                }
                 findings.push(finding(path, line, &leftover));
             }
         }
     }
     findings
+}
+
+/// Whether the change added a print a manifest could answer for, which is the
+/// only time the face has to read one.
+#[must_use]
+pub fn asks_for_programs(changes: &[Change]) -> bool {
+    changes.iter().any(|change| {
+        let lang = change.after.lang();
+        change.after.is(FileKind::Prod)
+            && matches!(lang, Lang::TypeScript | Lang::JavaScript)
+            && change.added().any(|(line, _)| {
+                leftover(&debugging(lang), change.after.mask(), line)
+                    .is_some_and(|leftover| leftover.is_output)
+            })
+    })
 }
 
 /// What an added line left behind, or nothing where it left nothing.
@@ -164,11 +188,12 @@ fn leftover(table: &Debugging, mask: &Mask, line: u32) -> Option<Leftover> {
         return Some(found);
     }
     let code = mask.code(line);
-    if let Some(halt) = words(&code)
-        .into_iter()
-        .find(|word| table.halts.contains(&word.text))
-    {
+    if let Some(halt) = words(&code).find(|word| table.halts.contains(&word.text)) {
         return Some(Leftover::halt(halt.text));
+    }
+    // A print is a call or a macro, so a line that is neither names none.
+    if !code.contains(['(', '!']) {
+        return None;
     }
     let printed = names(&code).into_iter().find(|name| prints(table, name))?;
     Some(Leftover::print(printed.text))
@@ -184,7 +209,7 @@ fn shell_leftover(table: &Debugging, mask: &Mask, line: u32) -> Option<Leftover>
         return None;
     }
     let code = mask.code(line);
-    let spoken: Vec<&str> = words(&code).into_iter().map(|word| word.text).collect();
+    let spoken: Vec<&str> = words(&code).map(|word| word.text).collect();
     for command in shell::commands(&mask.outside_comments(line)) {
         let (command, _) = shell::simple(&command);
         let Some((name, arguments)) = command.split_first() else {
@@ -281,6 +306,8 @@ fn entry_point(change: &Change) -> Vec<RangeInclusive<u32>> {
 
 /// A leftover, as it will be quoted back to the reader.
 struct Leftover {
+    /// Whether it is output, which a program is allowed, or a trace or a halt.
+    is_output: bool,
     what: String,
     why: &'static str,
     next: &'static str,
@@ -289,6 +316,7 @@ struct Leftover {
 impl Leftover {
     fn print(call: &str) -> Leftover {
         Leftover {
+            is_output: true,
             what: format!("production code was added that prints for a person to read: `{call}`."),
             why: "a library writing to a stream it does not own is output the caller never asked for.",
             next: "take the line out, or report it through whatever this repository logs with.",
@@ -297,6 +325,7 @@ impl Leftover {
 
     fn trace(command: &str) -> Leftover {
         Leftover {
+            is_output: false,
             what: format!("production code was added that turns tracing on: `{command}`."),
             why: "the shell writes every command it runs, and what it ran them with, to the output of whoever runs the script.",
             next: "take the line out, and trace from outside with `bash -x` when someone needs to watch the script run.",
@@ -305,6 +334,7 @@ impl Leftover {
 
     fn labelled(command: &str) -> Leftover {
         Leftover {
+            is_output: false,
             what: format!("production code was added that prints a line labelled as debug output, with `{command}`."),
             why: "the label says the line was written for whoever was watching the script run, and whoever runs it now reads it as output.",
             next: "take the line out, or print it only when the script is asked to say more.",
@@ -313,6 +343,7 @@ impl Leftover {
 
     fn halt(word: &str) -> Leftover {
         Leftover {
+            is_output: false,
             what: format!("production code was added that stops for a debugger: `{word}`."),
             why: "the program waits for somebody to look at it, and in a running system nobody is there.",
             next: "take the line out before the change lands.",

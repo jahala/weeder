@@ -82,12 +82,12 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
             Some(Loss::Counted(gone)) => gone,
         };
         if !gone.stranded.is_empty() {
-            let (kept, ledger) = trail.get_or_insert_with(|| {
-                let kept = moved::kept(changes);
-                let ledger = offers(changes, &arrived, &used, &kept, helpers);
-                (kept, ledger)
+            let (rehomed, ledger) = trail.get_or_insert_with(|| {
+                let rehomed = moved::functions_that_moved(changes);
+                let ledger = offers(changes, &arrived, &used, &rehomed, helpers);
+                (rehomed, ledger)
             });
-            gone.follow_calls(change, kept, ledger, helpers);
+            gone.follow_calls(change, rehomed, ledger, helpers);
         }
         if gone.remaining > 0 {
             found.push(gone.finding(change));
@@ -147,7 +147,7 @@ impl Gone<'_> {
     fn follow_calls(
         &mut self,
         change: &Change,
-        kept: &BTreeSet<String>,
+        rehomed: &BTreeSet<String>,
         ledger: &mut Ledger,
         helpers: &[String],
     ) {
@@ -156,7 +156,7 @@ impl Gone<'_> {
             if self.remaining == 0 {
                 break;
             }
-            let calls = moved::exercised(&change.before, &case.unit, kept);
+            let calls = moved::exercised(&change.before, &case.unit, rehomed);
             let owed = moved::weight(&change.before, &case.unit, &weights);
             if let Some(paid) = ledger.pay_whole(self.path, &calls, owed) {
                 self.remaining -= 1;
@@ -188,13 +188,13 @@ impl Gone<'_> {
 
 /// What every test file the change touched offers to pay for cases that
 /// followed their function: each case that arrived and followed no case by
-/// its name or body, that calls one of the functions the change kept, with
+/// its name or body, that calls one of the functions the change moved, with
 /// the assertions it makes counted the way T2 counts them.
 fn offers(
     changes: &[Change],
     arrived: &[Arrival],
     used: &[bool],
-    kept: &BTreeSet<String>,
+    rehomed: &BTreeSet<String>,
     helpers: &[String],
 ) -> Ledger {
     let calling: Vec<(&Arrival, BTreeSet<String>)> = arrived
@@ -203,7 +203,7 @@ fn offers(
         .filter(|(_, used)| !**used)
         .filter_map(|(arrival, _)| {
             let side = &changes.get(arrival.change)?.after;
-            let calls = moved::exercised(side, &arrival.case.unit, kept);
+            let calls = moved::exercised(side, &arrival.case.unit, rehomed);
             (!calls.is_empty()).then_some((arrival, calls))
         })
         .collect();

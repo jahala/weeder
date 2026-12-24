@@ -6,7 +6,8 @@
 //! nothing.
 
 use crate::core::classify::Lang;
-use crate::core::syntax::{words, Mask};
+use crate::core::names::{names, Name};
+use crate::core::syntax::{words, Mask, Word};
 
 /// The functions that declare a test where the language spells one as a call.
 /// A marker is one of these with a member on it, or one of them wearing the
@@ -21,11 +22,22 @@ const MEMBERS: &[(&str, Effect)] = &[
     ("only", Effect::Focused),
 ];
 
+/// The members that mean a marker on a declarator and something else on any
+/// other object: `test.fail(` expects the case to fail, and `queue.fail(` is
+/// the program's own.
+const DECLARED_MEMBERS: &[&str] = &["fail", "fails", "fixme"];
+
+/// The calls that abandon the Python case they are made in.
+const PYTHON_ABANDONING: &[&str] = &["pytest.skip", "self.skipTest", "pytest.xfail"];
+
+/// The marks that take out whatever carries them, however they are attached.
+const PYTHON_MARKS: &[&str] = &["skip", "xfail"];
+
 /// The letters a runner puts in front of a declarator instead of a member.
 const PREFIXES: &[(char, Effect)] = &[('x', Effect::Skipped), ('f', Effect::Focused)];
 
 /// The last segment of a decorator that takes a case out of the run.
-const DECORATORS: &[&str] = &["skip", "skipif", "skipunless", "xfail"];
+const DECORATORS: &[&str] = &["skip", "skipif", "skipunless", "xfail", "expectedfailure"];
 
 /// The attribute that leaves a test compiled and unrun.
 const ATTRIBUTE: &str = "ignore";
@@ -47,7 +59,9 @@ pub(crate) fn marker(lang: Lang, mask: &Mask, line: u32) -> Option<Marker> {
         Lang::TypeScript | Lang::JavaScript => {
             called_marker(&code, !mask.literals(line).trim().is_empty())
         }
-        Lang::Python => decorator_marker(&code),
+        Lang::Python => decorator_marker(&code)
+            .or_else(|| mark_marker(&code))
+            .or_else(|| abandoning_marker(mask, line)),
         Lang::Rust => attribute_marker(&code),
         Lang::Go => handle_marker(&code),
         Lang::Bash | Lang::Other => None,
@@ -61,6 +75,9 @@ pub(crate) fn marker(lang: Lang, mask: &Mask, line: u32) -> Option<Marker> {
 /// also carries the title a declarator is given. Without that, `fit(points)` is
 /// a function with an unlucky name.
 fn called_marker(code: &str, titled: bool) -> Option<Marker> {
+    if let Some(name) = names(code).iter().find(|name| is_declared_member(name)) {
+        return Some(Marker::new(format!(".{}", name.last()), Effect::Skipped));
+    }
     for word in words(code) {
         if word.is_member() && word.is_called() {
             if let Some((_, effect)) = MEMBERS.iter().find(|(name, _)| *name == word.text) {
@@ -95,7 +112,7 @@ const CASE_DECLARATORS: &[&str] = &["it", "test", "specify"];
 /// rule's finding.
 #[must_use]
 pub fn declares_a_marked_case(code: &str, titled: bool) -> bool {
-    let spoken = words(code);
+    let spoken: Vec<Word<'_>> = words(code).collect();
     spoken
         .iter()
         .zip(spoken.iter().skip(1))
@@ -105,6 +122,13 @@ pub fn declares_a_marked_case(code: &str, titled: bool) -> bool {
                 && second.is_member()
                 && second.is_called()
                 && MEMBERS.iter().any(|(name, _)| *name == second.text)
+        })
+        || names(code).iter().any(|name| {
+            is_declared_member(name)
+                && name
+                    .segments
+                    .first()
+                    .is_some_and(|root| CASE_DECLARATORS.contains(root))
         })
         || (titled
             && spoken.iter().any(|word| {
@@ -116,6 +140,54 @@ pub fn declares_a_marked_case(code: &str, titled: bool) -> bool {
                         .any(|(letter, _)| word.text.starts_with(*letter))
                     && CASE_DECLARATORS.contains(&&word.text[1..])
             }))
+}
+
+/// Whether a name is a declarator called through a member that expects the case
+/// to fail or sets it aside: `it.fails(`, `test.concurrent.fixme(`.
+fn is_declared_member(name: &Name<'_>) -> bool {
+    name.is_called()
+        && name.segments.len() > 1
+        && DECLARED_MEMBERS.contains(&name.last())
+        && name
+            .segments
+            .first()
+            .is_some_and(|root| DECLARATORS.contains(root))
+}
+
+/// A mark that takes out the module, the class or the row it is given to,
+/// written as a value and not as a decorator: `pytestmark = pytest.mark.skip`.
+fn mark_marker(code: &str) -> Option<Marker> {
+    if code.trim_start().starts_with('@') {
+        return None;
+    }
+    names(code)
+        .iter()
+        .find(|name| name.receiver() == Some("mark") && PYTHON_MARKS.contains(&name.last()))
+        .map(|name| Marker::new(name.text.to_string(), Effect::Skipped))
+}
+
+/// A call that abandons the case, made whatever the machine is. One made under
+/// a condition is a case that runs wherever the condition does not hold.
+fn abandoning_marker(mask: &Mask, line: u32) -> Option<Marker> {
+    let code = mask.code(line);
+    let spoken = names(&code);
+    let called = spoken.first().filter(|name| {
+        name.is_called()
+            && PYTHON_ABANDONING.contains(&name.text)
+            && code[..name.start].trim().is_empty()
+    })?;
+    let indent = |code: &str| code.len() - code.trim_start().len();
+    let opened = (1..line).rev().find_map(|above| {
+        let opening = mask.code(above).into_owned();
+        (!opening.trim().is_empty() && indent(&opening) < indent(&code)).then_some(opening)
+    });
+    // A signature written over several lines closes on a line of its own.
+    let unconditional = opened.is_none_or(|opening| {
+        ["def ", "async def ", ")"]
+            .iter()
+            .any(|start| opening.trim_start().starts_with(start))
+    });
+    unconditional.then(|| Marker::new(format!("{}()", called.text), Effect::Skipped))
 }
 
 /// A decorator that takes the case out of the run, whichever module it came
@@ -147,7 +219,7 @@ fn attribute_marker(code: &str) -> Option<Marker> {
 
 /// A call to the testing handle's own way of abandoning a case.
 fn handle_marker(code: &str) -> Option<Marker> {
-    words(code).into_iter().find_map(|word| {
+    words(code).find_map(|word| {
         (word.is_member() && word.is_called() && word.text.starts_with(HANDLE_METHOD))
             .then(|| Marker::new(format!(".{}", word.text), Effect::Skipped))
     })

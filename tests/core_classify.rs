@@ -84,3 +84,70 @@ fn bash_is_read_as_bash_and_its_suites_are_told_from_its_scripts() {
         assert_eq!(classify_file(path, "").kind, FileKind::Prod, "{path}");
     }
 }
+
+#[test]
+fn a_suite_named_with_a_dash_before_its_word_is_a_test() {
+    // `trash.e2e-spec.ts` is how many TypeScript projects name an end-to-end
+    // suite (#185). The word has to end a part of the name of its own: a
+    // specification of an api is a document about one, and no suite.
+    for path in [
+        "e2e/src/api/specs/trash.e2e-spec.ts",
+        "src/cart.integration-test.js",
+        "src/cart.e2e-spec.tsx",
+    ] {
+        assert_eq!(classify_file(path, "").kind, FileKind::Test, "{path}");
+    }
+    for path in [
+        "src/openapi-spec.ts",
+        "src/load-test.ts",
+        "src/cart.inspec.ts",
+        "src/cart.latest.ts",
+    ] {
+        assert_eq!(classify_file(path, "").kind, FileKind::Prod, "{path}");
+    }
+}
+
+#[test]
+fn a_file_kept_under_a_test_directory_is_a_test_whatever_the_directory_is_called() {
+    // A helper under `test/` has tests for its only callers, as one under
+    // `tests/` does (#157).
+    for path in [
+        "test/support/sample.ts",
+        "packages/kit/test/support/sample.py",
+        "test/helpers.go",
+        "crates/core/test/support.rs",
+    ] {
+        assert_eq!(classify_file(path, "").kind, FileKind::Test, "{path}");
+    }
+    for path in [
+        "src/testing/clock.ts",
+        "src/contest/entry.py",
+        "src/test.ts",
+    ] {
+        assert_eq!(classify_file(path, "").kind, FileKind::Prod, "{path}");
+    }
+}
+
+#[test]
+fn a_file_that_only_talks_about_tests_carries_none() {
+    for text in [
+        "/// Whether a line is the attribute `#[test]`.\npub fn f() {}\n",
+        "// A module under #[cfg(test)] is left alone.\npub fn f() {}\n",
+        "pub fn f(line: &str) -> bool {\n    line.contains(\"#[test]\")\n}\n",
+    ] {
+        assert!(
+            !classify_file("src/lib.rs", text).has_inline_tests,
+            "{text} says the attribute and has no test"
+        );
+    }
+    for text in [
+        "pub fn f() {} #[test] fn adds() {}\n",
+        "#[allow(dead_code)] #[test]\nfn adds() {}\n",
+        "mod tests {\n    #[test]\n    fn adds() {}\n}\n",
+    ] {
+        assert!(
+            classify_file("src/lib.rs", text).has_inline_tests,
+            "{text} has a test"
+        );
+    }
+}

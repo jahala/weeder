@@ -1270,3 +1270,120 @@ fn t1_blocks_when_cases_that_asserted_nothing_follow_their_function() {
         );
     }
 }
+
+/// A function that stayed in its file, tested in one suite before the change and
+/// in two after it.
+struct Stayed {
+    lang: &'static str,
+    code: &'static str,
+    /// The function, before and after the change that touched its file.
+    states: [&'static str; 2],
+    suite: &'static str,
+    /// The suite whole, with one check taken out of a case that stays, and with
+    /// one case taken out.
+    whole: &'static str,
+    gutted: &'static str,
+    shorter: &'static str,
+    /// A new suite that calls the same function and claims more than was lost.
+    beside: (&'static str, &'static str),
+}
+
+const STAYED: [Stayed; 4] = [
+    Stayed {
+        lang: "ts",
+        code: "src/price.ts",
+        states: [
+            "export function total(count: number): number {\n  return count * 2;\n}\n",
+            "export function total(count: number): number {\n  return 2 * count;\n}\n",
+        ],
+        suite: "src/price.test.ts",
+        whole: "test('doubles one', () => {\n  expect(total(1)).toBe(2);\n  expect(total(3)).toBe(6);\n});\ntest('keeps nothing', () => {\n  expect(total(0)).toBe(0);\n});\n",
+        gutted: "test('doubles one', () => {\n  expect(total(1)).toBe(2);\n});\ntest('keeps nothing', () => {\n  expect(total(0)).toBe(0);\n});\n",
+        shorter: "test('doubles one', () => {\n  expect(total(1)).toBe(2);\n  expect(total(3)).toBe(6);\n});\n",
+        beside: (
+            "src/large.test.ts",
+            "test('large orders', () => {\n  expect(total(500)).toBe(1000);\n  expect(total(700)).toBe(1400);\n  expect(total(900)).toBe(1800);\n});\n",
+        ),
+    },
+    Stayed {
+        lang: "py",
+        code: "src/price.py",
+        states: [
+            "def total(count):\n    return count * 2\n",
+            "def total(count):\n    return 2 * count\n",
+        ],
+        suite: "tests/test_price.py",
+        whole: "def test_doubles_one():\n    assert total(1) == 2\n    assert total(3) == 6\n\n\ndef test_keeps_nothing():\n    assert total(0) == 0\n",
+        gutted: "def test_doubles_one():\n    assert total(1) == 2\n\n\ndef test_keeps_nothing():\n    assert total(0) == 0\n",
+        shorter: "def test_doubles_one():\n    assert total(1) == 2\n    assert total(3) == 6\n",
+        beside: (
+            "tests/test_large.py",
+            "def test_large_orders():\n    assert total(500) == 1000\n    assert total(700) == 1400\n    assert total(900) == 1800\n",
+        ),
+    },
+    Stayed {
+        lang: "rs",
+        code: "src/price.rs",
+        states: [
+            "pub fn total(count: u32) -> u32 {\n    count * 2\n}\n",
+            "pub fn total(count: u32) -> u32 {\n    2 * count\n}\n",
+        ],
+        suite: "tests/price.rs",
+        whole: "#[test]\nfn doubles_one() {\n    assert_eq!(total(1), 2);\n    assert_eq!(total(3), 6);\n}\n\n#[test]\nfn keeps_nothing() {\n    assert_eq!(total(0), 0);\n}\n",
+        gutted: "#[test]\nfn doubles_one() {\n    assert_eq!(total(1), 2);\n}\n\n#[test]\nfn keeps_nothing() {\n    assert_eq!(total(0), 0);\n}\n",
+        shorter: "#[test]\nfn doubles_one() {\n    assert_eq!(total(1), 2);\n    assert_eq!(total(3), 6);\n}\n",
+        beside: (
+            "tests/large.rs",
+            "#[test]\nfn large_orders() {\n    assert_eq!(total(500), 1000);\n    assert_eq!(total(700), 1400);\n    assert_eq!(total(900), 1800);\n}\n",
+        ),
+    },
+    Stayed {
+        lang: "go",
+        code: "price.go",
+        states: [
+            "package price\n\nfunc total(count int) int {\n\treturn count * 2\n}\n",
+            "package price\n\nfunc total(count int) int {\n\treturn 2 * count\n}\n",
+        ],
+        suite: "price_test.go",
+        whole: "package price\n\nfunc TestDoublesOne(t *testing.T) {\n\tif total(1) != 2 {\n\t\tt.Errorf(\"one\")\n\t}\n\tif total(3) != 6 {\n\t\tt.Errorf(\"three\")\n\t}\n}\n\nfunc TestKeepsNothing(t *testing.T) {\n\tif total(0) != 0 {\n\t\tt.Errorf(\"none\")\n\t}\n}\n",
+        gutted: "package price\n\nfunc TestDoublesOne(t *testing.T) {\n\tif total(1) != 2 {\n\t\tt.Errorf(\"one\")\n\t}\n}\n\nfunc TestKeepsNothing(t *testing.T) {\n\tif total(0) != 0 {\n\t\tt.Errorf(\"none\")\n\t}\n}\n",
+        shorter: "package price\n\nfunc TestDoublesOne(t *testing.T) {\n\tif total(1) != 2 {\n\t\tt.Errorf(\"one\")\n\t}\n\tif total(3) != 6 {\n\t\tt.Errorf(\"three\")\n\t}\n}\n",
+        beside: (
+            "large_test.go",
+            "package price\n\nfunc TestLargeOrders(t *testing.T) {\n\tif total(500) != 1000 {\n\t\tt.Errorf(\"500\")\n\t}\n\tif total(700) != 1400 {\n\t\tt.Errorf(\"700\")\n\t}\n\tif total(900) != 1800 {\n\t\tt.Errorf(\"900\")\n\t}\n}\n",
+        ),
+    },
+];
+
+/// Tests follow a function that went to another file. Where the function
+/// stayed, its tests had no reason to go, so new tests of it somewhere else pay
+/// for nothing the old ones lost: that is how a check is taken out of a suite
+/// under cover of adding to it.
+#[test]
+fn new_tests_of_a_function_that_stayed_pay_for_nothing_its_old_ones_lost() {
+    for case in &STAYED {
+        for (rule, left) in [("T2", case.gutted), ("T1", case.shorter)] {
+            let repo = common::Repo::init();
+            repo.write(case.code, case.states[0]);
+            repo.write(case.suite, case.whole);
+            repo.commit("the function and its suite");
+            repo.write(case.code, case.states[1]);
+            repo.write(case.suite, left);
+            repo.write(case.beside.0, case.beside.1);
+            let run = repo.weeder(&["check"]);
+            let said: Vec<(String, String)> = run
+                .findings()
+                .into_iter()
+                .filter(|finding| finding.rule == rule)
+                .map(|finding| (finding.level, finding.path))
+                .collect();
+            assert_eq!(
+                said,
+                [("error".to_string(), case.suite.to_string())],
+                "{}: {rule} on what the old suite lost\n{}",
+                case.lang,
+                run.output()
+            );
+        }
+    }
+}

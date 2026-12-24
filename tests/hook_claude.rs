@@ -248,6 +248,15 @@ fn the_commit_is_found_wherever_the_command_line_hides_it() {
         // The commit may still run, so weeder judges as if it will.
         "true || git commit -m 'half finished'",
         "git commit --amend --no-edit",
+        // A program that runs the program it is handed.
+        "env git commit -m 'half finished'",
+        "env -u HOME GIT_EDITOR=true git commit -m 'half finished'",
+        "command git commit -m 'half finished'",
+        "exec /usr/bin/git commit -m 'half finished'",
+        "nice -n 5 nohup git commit -m 'half finished'",
+        "sudo -u builder git commit -m 'half finished'",
+        "timeout 60 git commit -m 'half finished'",
+        "echo half-finished | xargs git commit -m",
     ] {
         let run = repo.weeder_reading(&["hook", "claude"], &tool_event(&repo, command));
         assert_eq!(
@@ -273,6 +282,9 @@ fn a_command_that_only_talks_about_committing_is_left_alone() {
         "cat <<EOF > notes.md\ngit commit -m 'how to commit'\nEOF",
         "git commit-tree $(git write-tree) -p HEAD -m 'plumbing'",
         "git stash",
+        "env git status",
+        "command -v git",
+        "timeout 60 make commit",
     ] {
         let run = repo.weeder_reading(&["hook", "claude"], &tool_event(&repo, command));
         assert_eq!(

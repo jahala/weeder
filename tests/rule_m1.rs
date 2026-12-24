@@ -357,3 +357,87 @@ fn reported(findings: &[Finding]) -> Vec<Finding> {
         .cloned()
         .collect()
 }
+
+#[test]
+fn m1_reads_no_double_in_the_production_half_of_a_file_that_carries_its_tests() {
+    // `double_of` is an ordinary function, called outside the test module, and
+    // the same change edits something called `of` (#147). The same name inside
+    // the module is a double, so the silence is about the place and not the word.
+    let vocab = |body: &str| format!("pub fn of(n: i32) -> i32 {{\n    {body}\n}}\n");
+    let file = |shipped: &str, tested: &str| {
+        format!("pub fn plan(n: i32) -> i32 {{\n    {shipped}\n}}\n\n#[cfg(test)]\nmod tests {{\n    #[test]\n    fn plans() {{\n        {tested}\n    }}\n}}\n")
+    };
+    for (shipped, tested, fires) in [
+        ("double_of(n)", "assert_eq!(super::plan(2), 4);", false),
+        ("n * 2", "assert_eq!(mock_of(2), 4);", true),
+    ] {
+        let repo = Repo::init();
+        repo.write("src/vocab.rs", &vocab("n"));
+        repo.write("src/plan.rs", &file("n", "assert_eq!(super::plan(2), 2);"));
+        repo.commit("the code before the change");
+        repo.write("src/vocab.rs", &vocab("n + 1"));
+        repo.write("src/plan.rs", &file(shipped, tested));
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "`{shipped}` shipped, `{tested}` tested\n{}",
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn m1_reads_the_type_a_double_says_it_is_before_the_name_it_wears() {
+    // `fakeRunner` is typed `GitRunner`, and the `Runner` this change edits is
+    // another interface in another package (#98). Typed as the one edited, it
+    // is the double it looks like.
+    let edited = "packages/sidecar/src/runner.ts";
+    let test = "apps/desktop/src/status.test.ts";
+    for (stated, fires) in [("GitRunner", false), ("Runner", true)] {
+        let repo = Repo::init();
+        repo.write(edited, "export interface Runner {\n  run(): void;\n}\n");
+        repo.write(
+            test,
+            "it(\"waits\", () => {\n  expect(1 + one).toBe(2);\n});\n",
+        );
+        repo.commit("the code before the change");
+        repo.write(
+            edited,
+            "export interface Runner {\n  run(): void;\n  stop(): void;\n}\n",
+        );
+        repo.write(
+            test,
+            &format!("function fakeRunner(\n  output: string,\n): {stated} {{\n  return {{ run: () => output }};\n}}\n\nit(\"reads the status\", () => {{\n  const runner = fakeRunner(output);\n  expect(status(runner)).toBe(\"clean\");\n}});\n"),
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "a double typed `{stated}`\n{}",
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn m1_reads_a_string_past_the_call_as_no_module_the_double_was_handed() {
+    // The string belongs to the matcher, so the double is still a stand-in for
+    // the `Runner` the change edits, on one line as it is on two.
+    let repo = Repo::init();
+    repo.write(
+        "src/runner.ts",
+        "export interface Runner {\n  run(): void;\n}\n",
+    );
+    repo.commit("the code before the change");
+    repo.write(
+        "src/runner.ts",
+        "export interface Runner {\n  run(): void;\n  stop(): void;\n}\n",
+    );
+    repo.write(
+        "src/status.test.ts",
+        "it(\"reads the status\", () => {\n  expect(status(fakeRunner(output))).toBe(\"clean\");\n});\n",
+    );
+    let run = repo.weeder(&["check"]);
+    assert_eq!(reported(&run.findings()).len(), 1, "{}", run.output());
+}

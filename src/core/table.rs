@@ -1,5 +1,8 @@
 //! The findings of a run as a person reads them in a terminal.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use crate::core::finding::Finding;
 use crate::core::prose::counted;
 use crate::core::sarif::{parts, rank, region, sarif_level, SarifLevel};
@@ -9,6 +12,59 @@ use crate::core::sarif::{parts, rank, region, sarif_level, SarifLevel};
 /// each wrapped to a readable width. Block findings first, then warnings, then
 /// notes; inside a level by path then line. The last line counts each level.
 pub fn render(findings: &[Finding]) -> String {
+    written(findings, "")
+}
+
+/// The same table for a scan, whose rows run to hundreds on a real repository:
+/// above the counts, one line for each rule that reported more than once, with
+/// the files that hold the most of it.
+pub fn render_scan(findings: &[Finding]) -> String {
+    written(findings, &spread(findings))
+}
+
+/// How many files a rule's line names before it counts the rest together.
+const FILES_NAMED: usize = 3;
+
+/// Where each rule's findings are, the rule with the most of them first.
+fn spread(findings: &[Finding]) -> String {
+    let mut rules: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+    for finding in findings {
+        *rules
+            .entry(&finding.rule)
+            .or_default()
+            .entry(&finding.path)
+            .or_default() += 1;
+    }
+    let mut rules: Vec<(&str, usize, BTreeMap<&str, usize>)> = rules
+        .into_iter()
+        .map(|(rule, files)| (rule, files.values().sum(), files))
+        .filter(|(_, total, _)| *total > 1)
+        .collect();
+    rules.sort_by_key(|(_, total, _)| Reverse(*total));
+
+    let mut lines = String::new();
+    for (rule, total, files) in rules {
+        let in_files = counted(files.len(), "file");
+        let mut files: Vec<(&str, usize)> = files.into_iter().collect();
+        files.sort_by_key(|(_, held)| Reverse(*held));
+        let mut named: Vec<String> = files
+            .iter()
+            .take(FILES_NAMED)
+            .map(|(path, held)| format!("{held} in {path}"))
+            .collect();
+        let elsewhere: usize = files.iter().skip(FILES_NAMED).map(|(_, held)| held).sum();
+        if elsewhere > 0 {
+            named.push(format!("{elsewhere} elsewhere"));
+        }
+        lines.push_str(&format!(
+            "  {rule}  {total} in {in_files}: {}\n",
+            named.join(", ")
+        ));
+    }
+    lines
+}
+
+fn written(findings: &[Finding], closing: &str) -> String {
     let mut rows: Vec<Row> = findings.iter().map(row).collect();
     rows.sort_by(|left, right| {
         rank(left.level)
@@ -58,6 +114,7 @@ pub fn render(findings: &[Finding]) -> String {
         }
     }
 
+    table.push_str(closing);
     let count = |level: SarifLevel| rows.iter().filter(|row| row.level == level).count();
     table.push_str(&format!(
         "{}, {}, {}\n",

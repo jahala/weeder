@@ -25,9 +25,7 @@ pub(super) fn known_identifiers(tree: &Tree) -> BTreeSet<String> {
         let mask = file.mask();
         for line in 1..=mask.line_count() {
             known.extend(
-                syntax::words(&mask.outside_comments(line))
-                    .into_iter()
-                    .map(|word| word.text.to_string()),
+                syntax::words(&mask.outside_comments(line)).map(|word| word.text.to_string()),
             );
         }
     }
@@ -35,11 +33,7 @@ pub(super) fn known_identifiers(tree: &Tree) -> BTreeSet<String> {
         if file.is_code() || is_document(&file.path) {
             continue;
         }
-        known.extend(
-            syntax::words(file.text())
-                .into_iter()
-                .map(|word| word.text.to_string()),
-        );
+        known.extend(syntax::words(file.text()).map(|word| word.text.to_string()));
     }
     known
 }

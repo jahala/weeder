@@ -8,8 +8,9 @@
 //! about: the production function they called.
 //!
 //! So a case that left is read as moved when three things hold. The function
-//! it calls is defined in production code on both sides of the change, in a
-//! file the change touched, so it moved or stayed under the eyes of the diff.
+//! it calls left one production file of the change and arrived in another. One
+//! that stayed where it was gave its tests no reason to go, and new tests of it
+//! somewhere else would be cover for the check that was taken out.
 //! The change adds cases to another test file that call the same function.
 //! And those cases make at least as many assertions as the ones that left,
 //! counted the way T2 counts them. Each added assertion pays for one that left
@@ -30,21 +31,26 @@ use crate::core::classify::FileKind;
 use crate::core::read::{DefinitionKind, TestUnit};
 use crate::core::syntax::words;
 
-/// The production functions the change carries on both sides of it: defined
-/// before it in a file it touched, and after it in a file it touched, the same
-/// one or another. A function a test module declares is a test, not the code
-/// under it.
+/// The production functions the change moved: each left a file that defined it
+/// and arrived in one that did not. A function a test module declares is a test,
+/// not the code under it.
 #[must_use]
-pub fn kept(changes: &[Change]) -> BTreeSet<String> {
-    let before: BTreeSet<&str> = changes
-        .iter()
-        .flat_map(|change| functions(&change.before))
-        .collect();
-    changes
-        .iter()
-        .flat_map(|change| functions(&change.after))
-        .filter(|name| before.contains(name))
-        .map(str::to_string)
+pub fn functions_that_moved(changes: &[Change]) -> BTreeSet<String> {
+    let mut left: BTreeSet<&str> = BTreeSet::new();
+    let mut arrived: BTreeSet<&str> = BTreeSet::new();
+    for change in changes {
+        let before: BTreeSet<&str> = functions(&change.before).into_iter().collect();
+        let after: BTreeSet<&str> = functions(&change.after).into_iter().collect();
+        if change.diff.old_path == change.diff.new_path {
+            left.extend(before.difference(&after));
+            arrived.extend(after.difference(&before));
+        } else {
+            left.extend(&before);
+            arrived.extend(&after);
+        }
+    }
+    left.intersection(&arrived)
+        .map(|name| (*name).to_string())
         .collect()
 }
 
@@ -67,18 +73,17 @@ fn functions(side: &Side) -> Vec<&str> {
         .collect()
 }
 
-/// The functions among `kept` that a case calls, anywhere inside it.
+/// The functions among those that `moved` that a case calls, anywhere inside it.
 #[must_use]
-pub fn exercised(side: &Side, case: &TestUnit, kept: &BTreeSet<String>) -> BTreeSet<String> {
-    if kept.is_empty() {
+pub fn exercised(side: &Side, case: &TestUnit, moved: &BTreeSet<String>) -> BTreeSet<String> {
+    if moved.is_empty() {
         return BTreeSet::new();
     }
     let mask = side.mask();
     (case.start_line..=case.end_line)
         .flat_map(|line| {
             words(&mask.code(line))
-                .into_iter()
-                .filter(|word| word.is_called() && kept.contains(word.text))
+                .filter(|word| word.is_called() && moved.contains(word.text))
                 .map(|word| word.text.to_string())
                 .collect::<Vec<String>>()
         })

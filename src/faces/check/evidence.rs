@@ -8,9 +8,11 @@ use crate::core::classify::{classify_file, FileKind};
 use crate::core::collection;
 use crate::core::glob;
 use crate::core::hierarchy::{self, Hierarchy};
+use crate::core::program;
 use crate::core::read::CallerSite;
 use crate::core::rules;
 use crate::core::settings;
+use crate::core::suite::retired::Elsewhere;
 use crate::core::syntax::Mask;
 use crate::faces::read::{blobs, readable, Source};
 use crate::seams::reader;
@@ -167,4 +169,61 @@ pub(super) fn workflows(
         });
     }
     Ok(read)
+}
+
+/// What the production files the change left alone still say of the names it
+/// took out, read where the state is being judged, and only where an assertion
+/// left with them: a name another file still reads has not gone.
+pub(super) fn elsewhere(
+    root: &Path,
+    after: &Source,
+    changes: &[Change],
+    paths: &[String],
+    helpers: &[String],
+) -> Result<Elsewhere, String> {
+    let mut found = Elsewhere::of(rules::check::names_in_question(changes, helpers));
+    if found.is_settled() {
+        return Ok(found);
+    }
+    let touched: BTreeSet<&str> = changes.iter().filter_map(Change::path).collect();
+    let named: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| !touched.contains(path) && classify_file(path, "").kind == FileKind::Prod)
+        .collect();
+    for (path, blob) in named.iter().zip(blobs(root, after, &named)?) {
+        if let Some(text) = blob.and_then(|blob| readable(path, &blob)) {
+            found.read(classify_file(path, "").lang, &text);
+        }
+        if found.is_settled() {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// The files the repository's manifests run as programs, read where the state
+/// is being judged, and only where a change added a print one of them could
+/// answer for.
+pub(super) fn programs(
+    root: &Path,
+    after: &Source,
+    changes: &[Change],
+    paths: &[String],
+) -> Result<BTreeSet<String>, String> {
+    if !rules::check::asks_for_programs(changes) {
+        return Ok(BTreeSet::new());
+    }
+    let manifests: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| program::is_manifest(path))
+        .collect();
+    let mut run = BTreeSet::new();
+    for (path, blob) in manifests.iter().zip(blobs(root, after, &manifests)?) {
+        if let Some(text) = blob.and_then(|blob| readable(path, &blob)) {
+            run.extend(program::run_by(path, &text));
+        }
+    }
+    Ok(run)
 }

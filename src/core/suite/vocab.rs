@@ -250,6 +250,12 @@ impl Suite {
             .count()
     }
 
+    /// Whether the file calls its runner's handle by this name.
+    #[must_use]
+    pub fn is_handle(&self, name: &str) -> bool {
+        self.handles.contains(name)
+    }
+
     /// How many assertions the whole file makes.
     #[must_use]
     pub fn assertion_count(&self, mask: &Mask) -> usize {

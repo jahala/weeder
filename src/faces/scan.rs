@@ -60,7 +60,7 @@ pub struct Request {
     /// Read `weeder.toml` from here instead of the repository root.
     pub config: Option<PathBuf>,
     /// Ask the registries for the latest release of everything the manifests
-    /// pin, write `.weeder/registry-snapshot.json`, and scan against it.
+    /// pin, write `.plotplot/weeder/registry-snapshot.json`, and scan against it.
     pub refresh_snapshot: bool,
     pub version: String,
 }
@@ -211,7 +211,7 @@ fn read_file(root: &Path, path: String) -> Result<TreeFile, String> {
 }
 
 /// The committed snapshot, read from disk rather than from the listing: a
-/// repository is free to keep `.weeder/` out of git, and the file is still the
+/// repository is free to keep `.plotplot/` out of git, and the file is still the
 /// answer R4 measures against.
 fn read_snapshot(root: &Path) -> Result<Snapshot, String> {
     let text = fs::read_if_present(&root.join(SNAPSHOT_PATH)).map_err(|error| error.to_string())?;
@@ -402,7 +402,7 @@ fn refusal(answer: &exec::Output) -> String {
 
 fn write(findings: &[Finding], request: &Request, root: &Path) -> String {
     match request.format {
-        Format::Table => table::render(findings),
+        Format::Table => table::render_scan(findings),
         Format::Sarif => {
             let mut context = Context::new(&request.version).with_catalogue(scan_catalogue());
             if fs::exists(&root.join(RULES_DOC)) {

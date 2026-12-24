@@ -32,7 +32,7 @@ use crate::core::read::{DefinitionKind, TestUnit, TestUnitKind};
 use crate::core::rules::check::Judgement;
 use crate::core::suite::added::added_cases;
 use crate::core::suite::vocab::{doubled_symbol, is_mock};
-use crate::core::syntax::Mask;
+use crate::core::syntax::{words, Mask};
 
 /// The extensions a module specifier leaves off, by the language that wrote it.
 const SOURCE_EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "go"];
@@ -63,6 +63,8 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         }
         let placed: Vec<(u32, Double)> = set_up(change.after.mask())
             .into_iter()
+            .filter(|(line, _)| change.after.is_test_line(*line))
+            .filter(|(line, double)| !stands_in_for_another(change, *line, double))
             .filter(|(line, _)| !names_a_function(change, *line))
             .collect();
         let mut reported: Vec<Double> = Vec::new();
@@ -158,6 +160,49 @@ fn names_a_function(change: &Change, line: u32) -> bool {
     })
 }
 
+/// How many lines a declaration is read for the type it states, which is more
+/// than any signature anybody writes a parameter to a line of.
+const SIGNATURE: u32 = 12;
+
+/// Whether the double states, where it is set up or where the file declares it,
+/// a longer type that the name it wears is only the end of. `fakeRunner():
+/// GitRunner` stands in for a `GitRunner`, and a `Runner` declared somewhere
+/// else is another type (#98).
+fn stands_in_for_another(change: &Change, line: u32, double: &Double) -> bool {
+    let Double::Symbol(symbol) = double else {
+        return false;
+    };
+    let mask = change.after.mask();
+    let declared = change
+        .after
+        .outline
+        .flatten()
+        .into_iter()
+        .filter(|definition| doubled_symbol(&definition.name).as_ref() == Some(symbol))
+        .map(|definition| definition.start_line);
+    let worn = parts(symbol);
+    let mut another = false;
+    for from in std::iter::once(line).chain(declared) {
+        for at in from..=mask.line_count().min(from + SIGNATURE) {
+            let code = mask.code(at);
+            for word in words(&code) {
+                if word.text == symbol {
+                    return false;
+                }
+                let stated = parts(word.text);
+                another |= !is_mock(word.text)
+                    && word.text.starts_with(char::is_uppercase)
+                    && stated.len() > worn.len()
+                    && stated.ends_with(&worn);
+            }
+            if code.contains(['{', ';']) {
+                break;
+            }
+        }
+    }
+    another
+}
+
 /// Why a test is about what a double stands in for.
 enum About {
     /// The double stands in for the file the test file is named for.
@@ -193,13 +238,13 @@ fn about(
             .collect(),
         None => cases.to_vec(),
     };
-    let words = parts(doubled);
+    let spoken = parts(doubled);
     served
         .into_iter()
         .find(|case| {
             let titles = titles(units, case);
             let named: Vec<&str> = titles.iter().map(String::as_str).collect();
-            !words.is_empty() && words.iter().all(|word| holds_word(word, &named))
+            !spoken.is_empty() && spoken.iter().all(|word| holds_word(word, &named))
         })
         .map(|case| About::TheCase(case.name.clone()))
 }
@@ -265,13 +310,29 @@ fn tested_stem(test: &str) -> Option<&str> {
     (!unmarked.is_empty()).then_some(unmarked)
 }
 
-/// The first string written after the `at`-th character of the line, without
-/// its delimiters.
+/// The first string inside the call that opens after the `at`-th character of
+/// the line, without its delimiters. A string past the bracket that closes the
+/// call is somebody else's argument, `fakeRunner(output)).toBe("clean")`.
 fn first_literal(mask: &Mask, line: u32, at: usize) -> Option<String> {
+    let mut depth = 0_usize;
+    let code = mask.code(line);
+    let closes = code
+        .chars()
+        .enumerate()
+        .skip(at)
+        .find_map(|(index, character)| {
+            match character {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            (character == ')' && depth == 0).then_some(index)
+        });
     let inside = mask
         .literal_runs(line)
         .into_iter()
-        .find(|literal| literal.start >= at)?
+        .find(|literal| literal.start >= at)
+        .filter(|literal| closes.is_none_or(|closes| literal.start < closes))?
         .text
         .trim_matches(['"', '\'', '`'])
         .trim()

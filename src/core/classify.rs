@@ -61,13 +61,22 @@ pub fn classify_file(path: impl AsRef<Path>, content: &str) -> Classification {
     };
     let has_inline_tests = kind == FileKind::Prod
         && lang == Lang::Rust
-        && (content.contains("#[cfg(test)]") || content.contains("#[test]"));
+        && content.lines().any(carries_a_test_attribute);
 
     Classification {
         kind,
         lang,
         has_inline_tests,
     }
+}
+
+/// Whether a line of Rust writes a test attribute, rather than saying one in a
+/// comment or a string.
+fn carries_a_test_attribute(line: &str) -> bool {
+    ["#[cfg(test)]", "#[test]"].iter().any(|attribute| {
+        line.split_once(attribute)
+            .is_some_and(|(before, _)| !before.contains("//") && !before.contains('"'))
+    })
 }
 
 /// Whether a file is text by what its path says it is, whatever its bytes hold:
@@ -195,6 +204,19 @@ fn is_config(path: &str) -> bool {
         )
 }
 
+/// Whether a file's name carries the word its runner collects suites by, in the
+/// part before its extension: `cart.test.ts`, `cart.spec.sh`, and
+/// `cart.e2e-spec.ts`, where a dash says which suite. The part has to stand
+/// between two dots, so `openapi-spec.ts` is a specification and no suite.
+#[must_use]
+pub fn names_a_suite(name: &str) -> bool {
+    let mut parts = name.split('.').skip(1).collect::<Vec<&str>>();
+    parts.pop();
+    parts
+        .iter()
+        .any(|part| matches!(part.rsplit('-').next(), Some("test" | "spec")))
+}
+
 fn is_test(path: &Path, path_text: &str, lang: Lang) -> bool {
     let name = path
         .file_name()
@@ -202,9 +224,10 @@ fn is_test(path: &Path, path_text: &str, lang: Lang) -> bool {
         .unwrap_or_default();
     path_text.contains("/tests/")
         || path_text.starts_with("tests/")
+        || path_text.contains("/test/")
+        || path_text.starts_with("test/")
         || path_text.contains("/__tests__/")
-        || name.contains(".test.")
-        || name.contains(".spec.")
+        || names_a_suite(name)
         || (lang == Lang::Python && (name.starts_with("test_") || name.ends_with("_test.py")))
         || (lang == Lang::Go && name.ends_with("_test.go"))
         // bats names its own suites by their extension, and a shell suite run

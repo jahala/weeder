@@ -165,7 +165,7 @@ fn a_refresh_keeps_what_it_could_not_get_a_fresh_answer_about() {
         "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
     );
     repo.write(
-        ".weeder/registry-snapshot.json",
+        ".plotplot/weeder/registry-snapshot.json",
         "{\n  \"cargo\": {\n    \"ordered-float\": \"1.9.0\"\n  },\n  \"npm\": {\n    \"left-pad\": \"1.1.0\"\n  }\n}\n",
     );
 
@@ -186,8 +186,9 @@ fn a_refresh_keeps_what_it_could_not_get_a_fresh_answer_about() {
         run.stderr
     );
 
-    let written = std::fs::read_to_string(repo.root().join(".weeder/registry-snapshot.json"))
-        .expect("the snapshot should have been written");
+    let written =
+        std::fs::read_to_string(repo.root().join(".plotplot/weeder/registry-snapshot.json"))
+            .expect("the snapshot should have been written");
     let snapshot: serde_json::Value = serde_json::from_str(&written).expect("json is json");
     assert_eq!(
         snapshot["npm"]["left-pad"], "2.0.0",

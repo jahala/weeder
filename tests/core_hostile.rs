@@ -1,7 +1,8 @@
 //! Core, handed what nobody wrote on purpose.
 //!
 //! `parse_diff` and `classify_file` are the two doors every face pushes its
-//! input through, and neither may panic: a gate that dies on a shape it did not
+//! input through, and `syntax::Mask` is the scan every rule reads a file by.
+//! None of them may panic: a gate that dies on a shape it did not
 //! expect is a gate that stopped judging without saying so. The property is
 //! always the same, the call returns, with an answer or with an error, and the
 //! answer it returns is consistent with itself.
@@ -21,6 +22,7 @@ use proptest::prelude::*;
 
 use common::Repo;
 use weeder::core::diff::{FileDiff, LineKind};
+use weeder::core::syntax::{words, Mask};
 use weeder::core::{classify_file, parse_diff, FileKind, Lang};
 
 proptest! {
@@ -63,6 +65,58 @@ proptest! {
     fn file_shaped_paths_are_classified(path in file_shaped_path(), content in content_text()) {
         classify(&path, &content);
     }
+
+    /// Source assembled from the pieces that open and close a comment or a
+    /// string, mostly in the wrong order. Every rule reads a file through this
+    /// scan, so each view of a line has to be that line: as many characters, and
+    /// each of them code, comment or literal and never two of those.
+    #[test]
+    fn every_character_of_any_source_is_one_kind(lang in language(), text in delimited_text()) {
+        let mask = Mask::of(lang, &text);
+        for (at, written) in (1..).zip(text.split_inclusive('\n')) {
+            let (code, comments, literals) = (mask.code(at), mask.comments(at), mask.literals(at));
+            let views = [&code, &comments, &literals].map(|view| view.chars().collect::<Vec<char>>());
+            for (index, character) in written.trim_end_matches(['\n', '\r']).chars().enumerate() {
+                let kept = views.iter().filter(|view| view[index] != ' ').count();
+                prop_assert_eq!(kept, usize::from(character != ' '), "{:?} line {}", lang, at);
+            }
+            for literal in mask.literal_runs(at) {
+                prop_assert!(literal.start + literal.text.chars().count() <= views[2].len());
+            }
+            for word in words(&code) {
+                prop_assert_eq!(&code[word.start..word.end], word.text);
+            }
+        }
+        prop_assert_eq!(mask.line_count() as usize, text.split_inclusive('\n').count());
+    }
+}
+
+/// Every language weeder reads, and the one it does not.
+fn language() -> impl Strategy<Value = Lang> {
+    proptest::sample::select(vec![
+        Lang::TypeScript,
+        Lang::JavaScript,
+        Lang::Python,
+        Lang::Rust,
+        Lang::Go,
+        Lang::Bash,
+        Lang::Other,
+    ])
+}
+
+/// Text built out of delimiters, with words, characters of several bytes and
+/// anything at all between them.
+fn delimited_text() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        8 => proptest::sample::select(vec![
+            "\"", "'", "`", "\"\"\"", "\'\'\'", "r#\"", "\"#", "//", "///", "/*", "*/", "#", "\\", "${", "}",
+            "$(", ")", "$'", "<<EOF", "<<-'EOF'", "EOF", "\n", "\r\n", "\t", " ", "f\"", "b'", "'a", "/",
+        ])
+        .prop_map(str::to_string),
+        2 => "[a-z_é漢🌱]{0,6}".prop_map(|text: String| text),
+        1 => ".{0,8}".prop_map(|text: String| text),
+    ];
+    proptest::collection::vec(piece, 0..60).prop_map(|pieces| pieces.concat())
 }
 
 /// Numbers a hunk header can carry that weeder still has to read. The last two are

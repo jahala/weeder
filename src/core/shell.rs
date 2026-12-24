@@ -392,6 +392,29 @@ fn script(command: &[String]) -> Option<String> {
     None
 }
 
+/// The programs whose work is to run another program, named in their own
+/// arguments after whatever options and settings they take themselves.
+const LAUNCHERS: [&str; 11] = [
+    "command", "doas", "env", "exec", "ionice", "nice", "nohup", "sudo", "time", "timeout", "xargs",
+];
+
+/// The part of a command that runs a program by this name: the whole of it, or
+/// what one or more launchers were handed, so `env -u HOME nice git commit`
+/// answers for `git` with `git commit`. A launcher's own options are not read
+/// for which of them take a value, so the program is found where its name is.
+#[must_use]
+pub fn launched<'a>(command: &'a [String], name: &str) -> Option<&'a [String]> {
+    if program(command) == name {
+        return Some(command);
+    }
+    if !LAUNCHERS.contains(&program(command)) {
+        return None;
+    }
+    (1..command.len())
+        .map(|at| &command[at..])
+        .find(|rest| program(rest) == name)
+}
+
 /// The reserved words that open or carry on a compound command. They come
 /// before the name of the command a list runs, so `then echo` runs `echo`.
 const RESERVED: [&str; 13] = [

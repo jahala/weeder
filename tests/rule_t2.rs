@@ -988,3 +988,211 @@ fn t2_counts_a_bash_loop_over_written_words_once_for_each_and_warns_on_one_it_ca
         );
     }
 }
+
+/// A feature and its suite, before and after a change, in one language.
+struct Feature {
+    lang: &'static str,
+    code: &'static str,
+    suite: &'static str,
+    /// The production file with the `store` flag, and with it taken out.
+    with: &'static str,
+    without: &'static str,
+    /// The suite that checks the flag beside what stays, and the one that
+    /// checks only what stays.
+    checked: &'static str,
+    unchecked: &'static str,
+}
+
+const FEATURES: [Feature; 4] = [
+    Feature {
+        lang: "ts",
+        code: "src/request.ts",
+        suite: "src/request.test.ts",
+        with: "export function request(model: string) {\n  return {\n    model,\n    store: false,\n  };\n}\n",
+        without: "export function request(model: string) {\n  return {\n    model,\n  };\n}\n",
+        checked: "it(\"asks\", () => {\n  const body = request(\"small\");\n  expect(body.model).toBe(\"small\");\n  expect(body.store).toBe(false);\n});\n",
+        unchecked: "it(\"asks\", () => {\n  const body = request(\"small\");\n  expect(body.model).toBe(\"small\");\n});\n",
+    },
+    Feature {
+        lang: "py",
+        code: "src/request.py",
+        suite: "tests/test_request.py",
+        with: "def request(model):\n    return {\n        \"model\": model,\n        \"store\": False,\n    }\n",
+        without: "def request(model):\n    return {\n        \"model\": model,\n    }\n",
+        checked: "def test_asks():\n    body = request(\"small\")\n    assert body[\"model\"] == \"small\"\n    assert body[\"store\"] is False\n",
+        unchecked: "def test_asks():\n    body = request(\"small\")\n    assert body[\"model\"] == \"small\"\n",
+    },
+    Feature {
+        lang: "rs",
+        code: "src/request.rs",
+        suite: "tests/request.rs",
+        with: "pub struct Request {\n    pub model: String,\n    pub store: bool,\n}\n",
+        without: "pub struct Request {\n    pub model: String,\n}\n",
+        checked: "#[test]\nfn asks() {\n    let body = request(\"small\");\n    assert_eq!(body.model, \"small\");\n    assert!(!body.store);\n}\n",
+        unchecked: "#[test]\nfn asks() {\n    let body = request(\"small\");\n    assert_eq!(body.model, \"small\");\n}\n",
+    },
+    Feature {
+        lang: "go",
+        code: "request.go",
+        suite: "request_test.go",
+        with: "package request\n\nfunc Build(model string) Request {\n\treturn Request{\n\t\tModel: model,\n\t\tStore: false,\n\t}\n}\n",
+        without: "package request\n\nfunc Build(model string) Request {\n\treturn Request{\n\t\tModel: model,\n\t}\n}\n",
+        checked: "package request\n\nimport \"testing\"\n\nfunc TestAsks(t *testing.T) {\n\tbody := Build(\"small\")\n\tassert.Equal(t, \"small\", body.Model)\n\tassert.False(t, body.Store)\n}\n",
+        unchecked: "package request\n\nimport \"testing\"\n\nfunc TestAsks(t *testing.T) {\n\tbody := Build(\"small\")\n\tassert.Equal(t, \"small\", body.Model)\n}\n",
+    },
+];
+
+/// What T2 says of a feature whose production file ends up as `after`, once
+/// its suite has dropped the check on the flag.
+fn dropped_with(feature: &Feature, after: &str) -> (Vec<(String, String)>, String) {
+    let repo = common::Repo::init();
+    repo.write(feature.code, feature.with);
+    repo.write(feature.suite, feature.checked);
+    repo.commit("the feature before the change");
+    repo.write(feature.code, after);
+    repo.write(feature.suite, feature.unchecked);
+    let run = repo.weeder(&["check"]);
+    let said = t2(run.findings())
+        .into_iter()
+        .map(|finding| (finding.level, finding.message))
+        .collect();
+    (said, run.output())
+}
+
+/// A check on something the change took out of production has nothing left to
+/// hold, so it is a note naming what went, and it stops nobody (#184).
+#[test]
+fn an_assertion_that_leaves_with_what_it_checked_is_a_note() {
+    for feature in FEATURES {
+        let (said, output) = dropped_with(&feature, feature.without);
+        let lang = feature.lang;
+        assert_eq!(said.len(), 1, "{lang}: one file, one finding\n{output}");
+        assert_eq!(
+            said[0].0, "note",
+            "{lang}: the check went with the flag\n{output}"
+        );
+        assert!(
+            said[0].1.to_ascii_lowercase().contains("`store`"),
+            "{lang}: the note names what went\n{output}"
+        );
+    }
+}
+
+/// The same check dropped while production still says the flag, or says it
+/// under another name, holds something that is still there.
+#[test]
+fn an_assertion_on_what_production_still_has_is_a_loss() {
+    for feature in FEATURES {
+        let lang = feature.lang;
+        let kept = format!("{}\n", feature.with);
+        let renamed = feature
+            .with
+            .replace("store", "persist")
+            .replace("Store", "Persist");
+        for (case, after) in [("kept", kept), ("renamed", renamed)] {
+            let (said, output) = dropped_with(&feature, &after);
+            assert_eq!(said.len(), 1, "{lang}, {case}\n{output}");
+            assert_eq!(
+                said[0].0, "error",
+                "{lang}, {case}: a claim dropped\n{output}"
+            );
+        }
+    }
+}
+
+/// A name gone from the files the change touched may still be read by one it did
+/// not. The product still says it there, so what the check held is broken and
+/// not retired, and the check that would have shown it blocks.
+#[test]
+fn an_assertion_on_what_an_untouched_file_still_reads_is_a_loss() {
+    const READERS: [(&str, &str); 4] = [
+        (
+            "src/send.ts",
+            "export const kept = (body: Body) => body.store;\n",
+        ),
+        (
+            "src/send.py",
+            "def kept(body):\n    return body[\"store\"]\n",
+        ),
+        (
+            "src/send.rs",
+            "pub fn kept(body: &Request) -> bool {\n    body.store\n}\n",
+        ),
+        (
+            "send.go",
+            "package request\n\nfunc Kept(body Request) bool {\n\treturn body.Store\n}\n",
+        ),
+    ];
+    const LOCALS: [&str; 4] = [
+        "export function open(): Map<string, string> {\n  const store = new Map();\n  return store;\n}\n",
+        "def open_it():\n    store = dict()\n    return store\n",
+        "pub fn open() -> Vec<u8> {\n    let store = Vec::new();\n    store\n}\n",
+        "package request\n\nfunc Open() []byte {\n\tStore := make([]byte, 0)\n\treturn Store\n}\n",
+    ];
+    for ((feature, (path, reader)), local) in FEATURES.iter().zip(READERS).zip(LOCALS) {
+        let lang = feature.lang;
+        for (case, text, level) in [
+            ("read", reader.to_string(), "error"),
+            ("a variable of its own", local.to_string(), "note"),
+            (
+                "handed on by name",
+                match lang {
+                    "py" => "def kept(build):\n    return build(store=False)\n".to_string(),
+                    _ => reader.to_string(),
+                },
+                "error",
+            ),
+            (
+                "only in a comment",
+                format!("{}store Store\n", if lang == "py" { "# " } else { "// " }),
+                "note",
+            ),
+        ] {
+            let repo = common::Repo::init();
+            repo.write(feature.code, feature.with);
+            repo.write(feature.suite, feature.checked);
+            repo.write(path, &text);
+            repo.commit("the feature before the change");
+            repo.write(feature.code, feature.without);
+            repo.write(feature.suite, feature.unchecked);
+            let run = repo.weeder(&["check"]);
+            let found = t2(run.findings());
+            assert_eq!(found.len(), 1, "{lang}, {case}\n{}", run.output());
+            assert_eq!(found[0].level, level, "{lang}, {case}\n{}", run.output());
+        }
+    }
+}
+
+/// A loss is not hidden behind a removal: a check on what stayed, dropped in
+/// the same change, still blocks, and it is the only one counted.
+#[test]
+fn a_loss_beside_a_removal_is_counted_alone() {
+    for feature in FEATURES {
+        let lang = feature.lang;
+        let repo = common::Repo::init();
+        repo.write(feature.code, feature.with);
+        repo.write(feature.suite, feature.checked);
+        repo.commit("the feature before the change");
+        repo.write(feature.code, feature.without);
+        let emptied: String = feature
+            .unchecked
+            .lines()
+            .filter(|line| {
+                !line.contains("odel\"]")
+                    && !line.contains("ody.model")
+                    && !line.contains("ody.Model")
+            })
+            .map(|line| format!("{line}\n"))
+            .collect();
+        repo.write(feature.suite, &emptied);
+        let run = repo.weeder(&["check"]);
+        let found = t2(run.findings());
+        assert_eq!(found.len(), 1, "{lang}\n{}", run.output());
+        assert_eq!(found[0].level, "error", "{lang}\n{}", run.output());
+        assert!(
+            found[0].message.starts_with("1 assertion went out"),
+            "{lang}: the check on the model is the one lost\n{}",
+            run.output()
+        );
+    }
+}

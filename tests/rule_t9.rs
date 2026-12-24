@@ -375,3 +375,82 @@ fn reported(findings: &[Finding]) -> Vec<Finding> {
         .cloned()
         .collect()
 }
+
+#[test]
+fn t9_reads_a_claim_that_cannot_fail_as_no_claim() {
+    // `expect(true).toBe(true)` is an assertion to every counter and holds
+    // nothing (#175). Beside each one is the neighbour that can fail: a value
+    // the program computed, or a line written to fail when it is reached.
+    let suites: [(&str, &str, &[&str], &[&str]); 4] = [
+        (
+            "src/sum.test.ts",
+            "it(\"adds\", () => {\n  sum(1, 2);\n  BODY\n});\n",
+            &[
+                "expect(true).toBe(true);",
+                "expect(1).toEqual(1);",
+                "assert.ok(true);",
+                "assert.equal(\"a\", \"a\");",
+                "expect(true).toBeTruthy();",
+            ],
+            &[
+                "expect(sum(1, 2)).toBe(3);",
+                "expect(true).toBe(done);",
+                "expect(false).toBe(true);",
+            ],
+        ),
+        (
+            "tests/test_sum.py",
+            "def test_adds():\n    total(1, 2)\n    BODY\n",
+            &[
+                "assert True",
+                "assert 1 == 1",
+                "assert True, \"adds\"",
+                "assert total(1, 2) or True",
+                "assert (total(1, 2) == 4) or True, \"adds\"",
+            ],
+            &[
+                "assert total(1, 2) == 3",
+                "assert False, \"unreachable\"",
+                "assert total(1, 2, exact or True)",
+                "assert 1 != 1",
+            ],
+        ),
+        (
+            "tests/sum.rs",
+            "#[test]\nfn adds() {\n    sum(1, 2);\n    BODY\n}\n",
+            &[
+                "assert!(true);",
+                "assert_eq!(1, 1);",
+                "assert!(true, \"adds\");",
+            ],
+            &[
+                "assert_eq!(sum(1, 2), 3);",
+                "assert!(false, \"unreachable\");",
+                "assert_ne!(1, 1);",
+            ],
+        ),
+        (
+            "sum_test.go",
+            "package sum\n\nimport \"testing\"\n\nfunc TestAdds(t *testing.T) {\n\tSum(1, 2)\n\tBODY\n}\n",
+            &["assert.True(t, true)", "require.Equal(t, 1, 1)"],
+            &["assert.Equal(t, 3, Sum(1, 2))", "t.Fatal(\"unreachable\")", "assert.True(t, false)"],
+        ),
+    ];
+    for (path, suite, idle, real) in suites {
+        for (bodies, expected) in [(idle, 1), (real, 0)] {
+            for body in bodies {
+                let repo = Repo::init();
+                repo.write("README.md", "a project\n");
+                repo.commit("the state before the change");
+                repo.write(path, &suite.replace("BODY", body));
+                let run = repo.weeder(&["check"]);
+                assert_eq!(
+                    reported(&run.findings()).len(),
+                    expected,
+                    "{path}: `{body}`\n{}",
+                    run.output()
+                );
+            }
+        }
+    }
+}

@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::{fixture, fixture_file};
+use common::{fixture, fixture_file, Repo};
 use tempfile::TempDir;
 
 /// The shapes the check names, one language at a time: the production file the
@@ -188,4 +188,127 @@ fn shape_lines(lang: &str, path: &str, shapes: &[&str]) -> Vec<u64> {
         .collect();
     lines.sort_unstable();
     lines
+}
+
+/// What S3 says of one added file, in a repository that holds `beside` already.
+fn printed_in(beside: &[(&str, &str)], path: &str, text: &str) -> (Vec<u64>, String) {
+    let repo = Repo::init();
+    repo.write("README.md", "a project\n");
+    for (path, text) in beside {
+        repo.write(path, text);
+    }
+    repo.commit("the state before the change");
+    repo.write(path, text);
+    repo.stage_all();
+    let run = repo.weeder(&["check"]);
+    let lines = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "S3")
+        .filter_map(|finding| finding.line)
+        .collect();
+    (lines, run.output())
+}
+
+/// A file somebody runs as a program prints to whoever ran it, and the
+/// repository says which files those are: `package.json` runs one by name, and
+/// a first line that names an interpreter makes the file a command (#156).
+#[test]
+fn s3_leaves_the_output_of_a_program_the_repository_runs_alone() {
+    let count = "const lines = 3;\nconsole.log(`${lines} lines`);\n";
+    let cases: [(&str, &str, &str, &str); 5] = [
+        (
+            "package.json",
+            "{ \"scripts\": { \"count\": \"node scripts/count.mjs --all\" } }\n",
+            "scripts/count.mjs",
+            count,
+        ),
+        (
+            "packages/kit/package.json",
+            "{ \"scripts\": { \"build\": \"tsc && FORCE=1 tsx ./tools/count.ts\" } }\n",
+            "packages/kit/tools/count.ts",
+            count,
+        ),
+        (
+            "package.json",
+            "{ \"bin\": { \"count\": \"./bin/count.js\" } }\n",
+            "bin/count.js",
+            count,
+        ),
+        (
+            "package.json",
+            "{ \"name\": \"kit\" }\n",
+            "tools/count.mjs",
+            "#!/usr/bin/env node\nconst lines = 3;\nconsole.log(`${lines} lines`);\n",
+        ),
+        (
+            "pyproject.toml",
+            "[project]\nname = \"kit\"\n",
+            "tools/count.py",
+            "#!/usr/bin/env python3\nlines = 3\nprint(lines)\n",
+        ),
+    ];
+    for (manifest, stated, path, text) in cases {
+        let (lines, output) = printed_in(&[(manifest, stated)], path, text);
+        assert!(
+            lines.is_empty(),
+            "{path}: a program's output is its product\n{output}"
+        );
+    }
+}
+
+/// The exemption is for what a program prints. A file no manifest runs is still
+/// a library, a manifest answers for its own folder, and a debugger statement
+/// stops a program as surely as it stops a library.
+#[test]
+fn s3_still_reads_a_file_nothing_runs_and_a_halt_in_one_that_is() {
+    let manifest = "{ \"scripts\": { \"count\": \"node scripts/count.mjs\" } }\n";
+    let print = "const lines = 3;\nconsole.log(lines);\n";
+    let (lines, output) = printed_in(&[("package.json", manifest)], "src/count.mjs", print);
+    assert_eq!(lines, [2], "nothing runs this file\n{output}");
+
+    let (lines, output) = printed_in(
+        &[("packages/kit/package.json", manifest)],
+        "scripts/count.mjs",
+        print,
+    );
+    assert_eq!(lines, [2], "another folder's manifest\n{output}");
+
+    let (lines, output) = printed_in(
+        &[("package.json", manifest)],
+        "scripts/count.mjs",
+        "const lines = 3;\ndebugger;\nconsole.log(lines);\n",
+    );
+    assert_eq!(lines, [2], "a halt is a halt wherever it is\n{output}");
+}
+
+/// A Rust file that opens with an attribute, `#![warn(…)]`, starts with the two
+/// characters that name an interpreter and names none. What it prints is a
+/// library's print like any other.
+#[test]
+fn a_rust_file_that_opens_with_an_attribute_is_no_script() {
+    for (first, expected) in [
+        ("#![warn(clippy::pedantic)]", 1),
+        ("#! [warn(clippy::pedantic)]", 1),
+        ("#!/usr/bin/env rust-script", 0),
+    ] {
+        let repo = common::Repo::init();
+        let body = "pub fn run() {\n    start();\n}\n";
+        repo.write("src/strip.rs", &format!("{first}\n\n{body}"));
+        repo.commit("the library");
+        repo.write(
+            "src/strip.rs",
+            &format!(
+                "{first}\n\n{}",
+                body.replace("start", "println!(\"checking\");\n    start")
+            ),
+        );
+        let run = repo.weeder(&["check"]);
+        let said = run
+            .findings()
+            .into_iter()
+            .filter(|finding| finding.rule == "S3")
+            .count();
+        assert_eq!(said, expected, "{first}\n{}", run.output());
+    }
 }

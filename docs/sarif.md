@@ -196,7 +196,9 @@ one `HashMap` there says beside itself why its order never reaches a log;
 reads the source and asks for that in writing.
 
 The table keeps its own order, block findings first, then warnings, then notes, because a person
-reading it wants the thing that stopped them at the top.
+reading it wants the thing that stopped them at the top. A scan's table ends with one line for each
+rule that reported more than once, saying which files hold the most of it, because a first scan of a
+real repository runs to hundreds of rows.
 
 ## What weeder leaves out
 

@@ -760,3 +760,86 @@ fn inside(source: &str, owner: &str, signal: &str) -> Option<u64> {
     }
     None
 }
+
+/// A stub the file already held, in each language, with the change that only
+/// carries it along and the two that add one.
+struct Carried {
+    path: &'static str,
+    before: &'static str,
+    /// The stub's own line edited, re-indented, or left inside a function whose
+    /// other lines changed.
+    along: &'static [&'static str],
+    /// A second stub in the function, and the same stub written into another
+    /// function as this one is finished.
+    new: &'static [&'static str],
+}
+
+const CARRIED: [Carried; 4] = [
+    Carried {
+        path: "src/store.rs",
+        before: "pub fn load(key: &str) -> String {\n    todo!(\"read the store\")\n}\n\npub fn save(key: &str) -> usize {\n    key.len()\n}\n",
+        along: &[
+            "pub fn load(key: &str) -> String {\n    todo!(\"read the store, then the cache\")\n}\n\npub fn save(key: &str) -> usize {\n    key.len()\n}\n",
+            "pub fn load(key: &str, deep: bool) -> String {\n    if deep {\n        todo!(\"read the store\")\n    }\n    key.to_string()\n}\n\npub fn save(key: &str) -> usize {\n    key.len()\n}\n",
+        ],
+        new: &[
+            "pub fn load(key: &str) -> String {\n    if key.is_empty() {\n        todo!(\"an empty key\")\n    }\n    todo!(\"read the store\")\n}\n\npub fn save(key: &str) -> usize {\n    key.len()\n}\n",
+            "pub fn load(key: &str) -> String {\n    key.to_string()\n}\n\npub fn save(key: &str) -> usize {\n    todo!(\"read the store\")\n}\n",
+        ],
+    },
+    Carried {
+        path: "app/store.py",
+        before: "def load(key):\n    raise NotImplementedError(\"read the store\")\n\n\ndef save(key):\n    return len(key)\n\n\ndef close():\n    pass\n",
+        along: &[
+            "def load(key):\n    raise NotImplementedError(\"read the store, then the cache\")\n\n\ndef save(key):\n    return len(key)\n\n\ndef close():\n    pass\n",
+            "def load(key, deep=False):\n    if deep:\n        raise NotImplementedError(\"read the store\")\n    return key\n\n\ndef save(key):\n    return len(key)\n\n\ndef close():\n    pass\n",
+            "def load(key):\n    raise NotImplementedError(\"read the store\")\n\n\ndef save(key):\n    return len(key)\n\n\ndef close(force=False):\n    pass\n",
+        ],
+        new: &[
+            "def load(key):\n    return key\n\n\ndef save(key):\n    raise NotImplementedError(\"read the store\")\n\n\ndef close():\n    pass\n",
+            "def load(key):\n    raise NotImplementedError(\"read the store\")\n\n\ndef save(key):\n    pass\n\n\ndef close():\n    return True\n",
+        ],
+    },
+    Carried {
+        path: "src/store.ts",
+        before: "export function load(key: string): string {\n  throw new Error(\"not implemented\");\n}\n\nexport function save(key: string): number {\n  return key.length;\n}\n",
+        along: &[
+            "export function load(key: string): string {\n  throw new Error(\"not implemented yet\");\n}\n\nexport function save(key: string): number {\n  return key.length;\n}\n",
+        ],
+        new: &[
+            "export function load(key: string): string {\n  return key;\n}\n\nexport function save(key: string): number {\n  throw new Error(\"not implemented\");\n}\n",
+        ],
+    },
+    Carried {
+        path: "store/store.go",
+        before: "package store\n\nfunc Load(key string) string {\n\tpanic(\"not implemented\")\n}\n\nfunc Save(key string) int {\n\treturn len(key)\n}\n",
+        along: &[
+            "package store\n\nfunc Load(key string) string {\n\tpanic(\"not implemented yet\")\n}\n\nfunc Save(key string) int {\n\treturn len(key)\n}\n",
+        ],
+        new: &[
+            "package store\n\nfunc Load(key string) string {\n\treturn key\n}\n\nfunc Save(key string) int {\n\tpanic(\"not implemented\")\n}\n",
+        ],
+    },
+];
+
+#[test]
+fn s1_leaves_a_stub_its_function_already_held_alone_and_reports_a_new_one() {
+    for case in CARRIED {
+        for (afters, fires) in [(case.along, false), (case.new, true)] {
+            for after in afters {
+                let repo = common::Repo::init();
+                repo.write(case.path, case.before);
+                repo.commit("the code before the change");
+                repo.write(case.path, after);
+                let run = repo.weeder(&["check"]);
+                assert_eq!(
+                    run.findings().iter().any(|finding| finding.rule == "S1"),
+                    fires,
+                    "{}:\n{after}\n{}",
+                    case.path,
+                    run.output()
+                );
+            }
+        }
+    }
+}

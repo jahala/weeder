@@ -33,7 +33,7 @@ mod gate;
 mod interpret;
 
 use crate::core::change::Change;
-use crate::core::classify::{classify_file, FileKind, Lang};
+use crate::core::classify::{classify_file, names_a_suite, FileKind, Lang};
 use crate::core::collection::gate::gated;
 use crate::core::collection::interpret::{interpret, settings};
 use crate::core::settings::{stated_as, File};
@@ -176,7 +176,7 @@ pub fn collects_file(lang: Lang, path: &str) -> bool {
         // The runners glob for a file whose name carries the word in front of
         // its extension, or for anything inside the directory kept for tests.
         Lang::TypeScript | Lang::JavaScript => {
-            name.contains(".test.") || name.contains(".spec.") || directories.contains(&"__tests__")
+            names_a_suite(name) || directories.contains(&"__tests__")
         }
         Lang::Python => {
             name.starts_with("test_")

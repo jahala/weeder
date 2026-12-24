@@ -86,7 +86,6 @@ fn doubles(added: &Added) -> BTreeMap<String, u32> {
 fn binding(code: &str) -> Option<(&str, &str)> {
     let equals = code.find('=')?;
     let bound = words(&code[..equals])
-        .into_iter()
         .find(|word| !DECLARING_WORDS.contains(&word.text))
         .filter(|word| !word.is_member() && word.after != Some('.'))?;
     let column = assigned_at(code, bound.text)?;
@@ -171,7 +170,7 @@ fn handed(added: &Added, double: &str, doubles: &BTreeMap<String, u32>) -> bool 
         .filter(|line| Some(*line) != bound_on && !added.checks_on(*line))
         .any(|line| {
             let code = mask.code(line);
-            words(&code).iter().any(|word| {
+            words(&code).any(|word| {
                 word.text == double
                     && !word.is_member()
                     && !matches!(word.after, Some('.' | '(' | '[' | ':' | '='))

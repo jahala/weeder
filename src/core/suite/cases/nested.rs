@@ -49,7 +49,6 @@ fn opens_function(lang: Lang, code: &str) -> Option<usize> {
             .find("=>")
             .or_else(|| {
                 words(code)
-                    .into_iter()
                     .find(|word| word.text == "function" && !word.is_member())
                     .map(|word| word.start)
             })
@@ -58,7 +57,6 @@ fn opens_function(lang: Lang, code: &str) -> Option<usize> {
         // A literal handed to `Run` is a subtest, a case of its own, and the
         // tables around it already count it.
         Lang::Go => words(code)
-            .into_iter()
             .find(|word| word.text == "func" && !word.is_member() && word.start > 0)
             .filter(|word| !code[..word.start].trim().is_empty())
             .filter(|word| !code[..word.start].contains(".Run("))
