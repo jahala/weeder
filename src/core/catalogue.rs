@@ -155,6 +155,14 @@ const CATALOGUE: &[Rule] = &[
         network: Network::None,
     },
     Rule {
+        id: "T13",
+        face: Face::Check,
+        default_level: Level::Block,
+        short_description: "A suite was told to report a pass",
+        full_description: "A line the change added answers for the test runner: a pytest hook that writes a pass over a result, or a process that exits with a literal nought in a test case, in a file a runner loads around the cases, or in Go's `TestMain` once the run has answered. An exit under a condition, or below a guard that reads the environment, is how a test ends a child of its own and is left alone.",
+        network: Network::None,
+    },
+    Rule {
         id: "M1",
         face: Face::Check,
         default_level: Level::Warn,
