@@ -1,8 +1,8 @@
 name: Windows
 
 # Windows is one of the five platforms the release contract names, and it is
-# judged here, after the fact: on every push to master, once a week, and on
-# demand. It never runs on a pull request, so it never holds a merge up (the
+# judged here, after the fact: on every push to master and on demand, and
+# never on a timer, since code nobody changed was judged already. It never runs on a pull request, so it never holds a merge up (the
 # owner's ruling of 2026-11-06). A failure opens, or adds to, one issue labelled
 # `windows`, so a Windows fault is a visible task rather than a red mark nobody
 # reads. The suite is the one ci.yml runs on ubuntu; scripts/check/windows-ci.sh
@@ -10,12 +10,17 @@ name: Windows
 on:
   push:
     branches: [master]
-  schedule:
-    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Only master's newest commit is worth twenty minutes of a Windows runner: a
+# push that lands while an older one is being judged stops that run. A release
+# asks for a green run on the commit it tags, and an older one can be dispatched.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,6 +28,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       # The self-check judges the whole repository against its root commit, so
       # the runner needs the history, not the one commit a shallow clone holds.
@@ -56,6 +62,7 @@ jobs:
     needs: windows
     if: failure()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       issues: write

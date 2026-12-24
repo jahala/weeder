@@ -9,7 +9,7 @@
 # on a Windows runner, which is why this check reads a run rather than a tree.
 #
 # The owner ruled on 2026-11-06 that Windows never blocks a merge: the job lives
-# in its own workflow, runs on push to master and on a schedule, and a failure
+# in its own workflow, runs on push to master and never on a timer, and a failure
 # opens or updates one issue labelled `windows`. So the yaml half holds the job
 # to the suite ci.yml runs on ubuntu, refuses a pull-request trigger, and wants
 # the report job; the GitHub half says the job on master's newest run went green.
