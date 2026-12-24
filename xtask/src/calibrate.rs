@@ -151,6 +151,7 @@ fn walk(
             cwd: scratch.path().to_path_buf(),
             base: Some(parent.clone()),
             tip: None,
+            brought: Vec::new(),
             staged: false,
             scope: Vec::new(),
             // A commit judged against its parent, which is a history: the desk it

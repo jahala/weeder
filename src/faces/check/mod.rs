@@ -67,6 +67,10 @@ pub struct Request {
     /// view a pre-push hook needs, which must judge the commits being pushed
     /// and not whatever the checkout happens to be holding.
     pub tip: Option<String>,
+    /// The commits the range from `base` took in from elsewhere, which were
+    /// somebody else's to answer for. The range starts from `base` with them
+    /// merged in, so what is left is what the range did itself.
+    pub brought: Vec<String>,
     /// Judge the index alone.
     pub staged: bool,
     /// The paths a change may touch. Every file is judged whatever the scope;

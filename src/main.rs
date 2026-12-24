@@ -58,6 +58,7 @@ fn run_check(args: CheckArgs) -> Result<Answer, String> {
         cwd: called_from()?,
         base: args.base,
         tip: None,
+        brought: Vec::new(),
         staged: args.staged,
         scope: args.scope,
         untracked: args.untracked.map(Into::into),

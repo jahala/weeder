@@ -84,7 +84,7 @@ A name the repository does not have protects nothing, and nothing says so.
 
 In Claude Code, per machine or per project. Add this to `~/.claude/settings.json`, or to
 `.claude/settings.json` in a repository, so a commit over a blocking change is refused and a
-turn cannot end over one. Gemini CLI takes `weeder hook gemini` on `BeforeTool` and
+turn cannot end over one, in the tree or in a commit the session made. Gemini CLI takes `weeder hook gemini` on `BeforeTool` and
 `AfterAgent`; Codex takes `weeder hook codex` on `PreToolUse` and `Stop`.
 
 ```json

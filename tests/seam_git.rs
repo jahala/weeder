@@ -168,7 +168,7 @@ fn the_messages_of_a_range() {
     repo.commit("the third change");
 
     let messages =
-        git::commit_messages(repo.root(), &base, "HEAD").expect("the range has messages");
+        git::commit_messages(repo.root(), &base, "HEAD", &[]).expect("the range has messages");
     assert_eq!(
         messages.len(),
         2,

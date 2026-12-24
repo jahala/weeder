@@ -259,6 +259,12 @@ shape that harness reads. The harness is `claude`, `gemini` or `codex`. Wire it
 into the harness's stop or post-edit event, and the turn ends against weeder's
 judgement rather than the agent's own account of it.
 
+A turn answers for the working tree and then for every commit the session made
+that `HEAD` still holds, however it was made. A commit that only arrived, by a
+pull, a merge or a rebase onto somebody else's, is not the session's. Where a
+commit is refused, repair it in a new commit; a `Weeder-allow:` trailer on the
+commit counts here as it does at a push.
+
 ```bash
 weeder hook claude < event.json
 ```
