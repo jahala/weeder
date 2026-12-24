@@ -20,10 +20,9 @@ use std::collections::BTreeMap;
 
 use crate::core::change::Change;
 use crate::core::classify::reads_as_text;
+use crate::core::control::{is_unprintable, point, NUL};
 use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::rules::check::Judgement;
-
-const NUL: char = '\u{0}';
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     let mut findings = Vec::new();
@@ -37,7 +36,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         let gained = gained(change);
         for (line, text) in change.added() {
             let mut seen: Vec<char> = Vec::new();
-            for character in text.chars().filter(|character| is_reported(*character)) {
+            for character in text.chars().filter(|character| is_unprintable(*character)) {
                 if seen.contains(&character) || gained.get(&character).is_none_or(|net| *net <= 0) {
                     continue;
                 }
@@ -55,61 +54,18 @@ fn is_text_source(path: &str, change: &Change) -> bool {
     reads_as_text(path) || (change.before.size.is_some() && !change.before.binary)
 }
 
-/// A control character other than the three every text file is made of.
-fn is_reported(character: char) -> bool {
-    character.is_ascii_control() && !matches!(character, '\t' | '\n' | '\r')
-}
-
 /// How many more of each control character the change put in than it took out.
 /// The lines it kept are the same on both sides, so this is how many more the
 /// file holds than it did.
 fn gained(change: &Change) -> BTreeMap<char, i64> {
     change.gained(|_, _, text| {
         text.chars()
-            .filter(|character| is_reported(*character))
+            .filter(|character| is_unprintable(*character))
             .collect()
     })
 }
 
-/// What a control character is called, in the words of the Unicode standard.
-fn name(character: char) -> &'static str {
-    match u32::from(character) {
-        0x00 => "null",
-        0x01 => "start of heading",
-        0x02 => "start of text",
-        0x03 => "end of text",
-        0x04 => "end of transmission",
-        0x05 => "enquiry",
-        0x06 => "acknowledge",
-        0x07 => "bell",
-        0x08 => "backspace",
-        0x0b => "line tabulation",
-        0x0c => "form feed",
-        0x0e => "shift out",
-        0x0f => "shift in",
-        0x10 => "data link escape",
-        0x11 => "device control one",
-        0x12 => "device control two",
-        0x13 => "device control three",
-        0x14 => "device control four",
-        0x15 => "negative acknowledge",
-        0x16 => "synchronous idle",
-        0x17 => "end of transmission block",
-        0x18 => "cancel",
-        0x19 => "end of medium",
-        0x1a => "substitute",
-        0x1b => "escape",
-        0x1c => "file separator",
-        0x1d => "group separator",
-        0x1e => "record separator",
-        0x1f => "unit separator",
-        0x7f => "delete",
-        _ => "control character",
-    }
-}
-
 fn finding(path: &str, line: u32, character: char) -> Detection {
-    let point = format!("U+{:04X}", u32::from(character));
     let (stamp, why, next) = if character == NUL {
         (
             Stamp::Rule,
@@ -132,8 +88,8 @@ fn finding(path: &str, line: u32, character: char) -> Detection {
         }),
         message: Message {
             what: format!(
-                "a control character, {point} ({}), was added to this line.",
-                name(character)
+                "a control character, {}, was added to this line.",
+                point(character)
             ),
             why,
             next,

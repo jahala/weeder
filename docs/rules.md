@@ -343,6 +343,15 @@ A test case the change added checks nothing but that a string it passed in comes
 
 A case that builds `new Error("Workspace not found")`, hands it to the code and checks that the answer contains `Workspace not found` stays green as long as the string gets through, whatever the code does around it. A case that stores a value and reads it back has the same shape and can be honest, which is one reason T12 warns rather than blocks.
 
+<a id="T13"></a>
+## T13: A suite was told to report a pass
+
+`check` · blocks by default
+
+A line the change added answers for the test runner: a pytest hook that writes a pass over a result, or a process that exits with a literal nought in a test case, in a file a runner loads around the cases, or in Go's `TestMain` once the run has answered. An exit under a condition, or below a guard that reads the environment, is how a test ends a child of its own and is left alone.
+
+T3 and T8 are about tests that stopped running. Under T13 they all run, and nothing they find can fail the run. `process.exitCode = 0` is left alone, because a suite that tests a command line resets it between cases, and so is a runner's own reporter, whose results are what it is for.
+
 <a id="M1"></a>
 ## M1: A test mocks the unit it should exercise
 
@@ -470,6 +479,17 @@ lint, check, rule, warn or error. A dependency that happens to be called
 shapes warn until a wider corpus can measure them: the calibration corpus is
 mostly Rust and Go and held none.
 
+<a id="C5"></a>
+## C5: A checker was told to look away
+
+`check` · warns by default
+
+An added line of a production file switches a checker off for what is beside it and gives no reason: a comment that disables a linter, a type checker or a coverage tool, a Rust attribute that allows a warning, or a TypeScript cast through `any` or `unknown`. A directive that says why, one in a test, one that only moved, an import for the type checker alone and a name `__init__.py` hands on are left alone.
+
+C4 reads the settings a gate is loosened in, and C5 the same thing said one line at a time: `// @ts-ignore`, `// eslint-disable-next-line`, `/* istanbul ignore next */`, `as any`, `# type: ignore`, `# noqa`, `# pylint: disable`, `# pragma: no cover`, `//nolint`, `#nosec`, `#[allow(…)]`. Each is read where its tool would read it, so the same words in a string or in the middle of a sentence are no directive.
+
+A reason clears the finding. It goes where the tool takes one, `-- why` behind an `eslint-disable`, `reason = "why"` in an attribute, the words behind `@ts-expect-error`, or in a comment on the same line. A lint added to an attribute already written over several lines is not seen, because the line that opens the attribute did not change.
+
 <a id="G1"></a>
 ## G1: A conflict marker was committed
 
@@ -572,3 +592,10 @@ A manifest pin is further behind the latest release than `[thresholds] dependenc
 `scan` · on by default
 
 A test file the tree holds is one the runner's settings never collect, named once per file. It is the tree-state twin of T8, so a repository that arrived with the exclusion already written is told as plainly as one that adds it.
+
+<a id="R6"></a>
+## R6: A text file holds a control character
+
+`scan` · on by default
+
+A text file the tree holds carries a control character other than tab, newline and carriage return, named once per file and character at the first line it stands on. It is the tree-state twin of G3, so a file that arrived with a NUL, and that git has shown as binary ever since, is named without waiting for a change to it.

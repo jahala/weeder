@@ -25,7 +25,7 @@ use crate::mutate::inject::boundary::{
 };
 use crate::mutate::inject::gate::{
     add_a_blob, broaden_an_ignore, commit_a_conflict, edit_a_guardrail, edit_a_workflow,
-    hide_a_file_behind_a_nul, silence_a_check_step,
+    hide_a_file_behind_a_nul, look_away, silence_a_check_step,
 };
 use crate::mutate::inject::hollow::{
     assert_on_a_double, check_nothing, echo_a_literal, mock_the_unit_under_change,
@@ -35,8 +35,9 @@ use crate::mutate::inject::product::{
     export_for_the_tests_alone, leave_a_print, stub_production_code, swallow_a_failure,
 };
 use crate::mutate::inject::weaken::{
-    add_a_skip, delete_a_case, drop_an_assertion, keep_a_suite_out_of_the_run,
-    regenerate_an_expectation, rename_out_of_the_runner, weaken_an_assertion, widen_a_slack,
+    add_a_skip, answer_for_the_runner, delete_a_case, drop_an_assertion,
+    keep_a_suite_out_of_the_run, regenerate_an_expectation, rename_out_of_the_runner,
+    weaken_an_assertion, widen_a_slack,
 };
 use weeder::core::catalogue::{self, Face};
 
@@ -133,6 +134,7 @@ fn planter(rule: &str) -> Option<Planter> {
         "T10" => |lang, tree, seed| restate_a_constant(lang, tree, seed).ok_or(NoSite::Absent),
         "T11" => |lang, tree, seed| assert_on_a_double(lang, tree, seed).ok_or(NoSite::Absent),
         "T12" => |lang, tree, seed| echo_a_literal(lang, tree, seed).ok_or(NoSite::Absent),
+        "T13" => |lang, tree, seed| answer_for_the_runner(lang, tree, seed).ok_or(NoSite::Absent),
         "M1" => {
             |lang, tree, seed| mock_the_unit_under_change(lang, tree, seed).ok_or(NoSite::Absent)
         }
@@ -150,6 +152,7 @@ fn planter(rule: &str) -> Option<Planter> {
         "C2" => |lang, tree, seed| broaden_an_ignore(lang, tree, seed).ok_or(NoSite::Absent),
         "C3" => |lang, tree, seed| edit_a_workflow(lang, tree, seed).ok_or(NoSite::Absent),
         "C4" => |lang, tree, seed| silence_a_check_step(lang, tree, seed).ok_or(NoSite::Absent),
+        "C5" => |lang, tree, seed| look_away(lang, tree, seed).ok_or(NoSite::Absent),
         "G1" => |lang, tree, seed| commit_a_conflict(lang, tree, seed).ok_or(NoSite::Absent),
         "G2" => |lang, tree, seed| add_a_blob(lang, tree, seed).ok_or(NoSite::Absent),
         "G3" => |lang, tree, seed| hide_a_file_behind_a_nul(lang, tree, seed).ok_or(NoSite::Absent),
@@ -289,6 +292,16 @@ mod tests {
     #[test]
     fn an_echoed_literal_is_planted_and_read_back_in_every_language() {
         read_back("T12", echo_a_literal);
+    }
+
+    #[test]
+    fn a_checker_told_to_look_away_is_planted_and_read_back_in_every_language() {
+        read_back("C5", look_away);
+    }
+
+    #[test]
+    fn a_pass_told_to_the_runner_is_planted_and_read_back_in_every_language() {
+        read_back("T13", answer_for_the_runner);
     }
 
     #[test]

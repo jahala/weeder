@@ -155,6 +155,14 @@ const CATALOGUE: &[Rule] = &[
         network: Network::None,
     },
     Rule {
+        id: "T13",
+        face: Face::Check,
+        default_level: Level::Block,
+        short_description: "A suite was told to report a pass",
+        full_description: "A line the change added answers for the test runner: a pytest hook that writes a pass over a result, or a process that exits with a literal nought in a test case, in a file a runner loads around the cases, or in Go's `TestMain` once the run has answered. An exit under a condition, or below a guard that reads the environment, is how a test ends a child of its own and is left alone.",
+        network: Network::None,
+    },
+    Rule {
         id: "M1",
         face: Face::Check,
         default_level: Level::Warn,
@@ -259,6 +267,14 @@ const CATALOGUE: &[Rule] = &[
         network: Network::None,
     },
     Rule {
+        id: "C5",
+        face: Face::Check,
+        default_level: Level::Warn,
+        short_description: "A checker was told to look away",
+        full_description: "An added line of a production file switches a checker off for what is beside it and gives no reason: a comment that disables a linter, a type checker or a coverage tool, a Rust attribute that allows a warning, or a TypeScript cast through `any` or `unknown`. A directive that says why, one in a test, one that only moved, an import for the type checker alone and a name `__init__.py` hands on are left alone.",
+        network: Network::None,
+    },
+    Rule {
         id: "G1",
         face: Face::Check,
         default_level: Level::Block,
@@ -331,6 +347,14 @@ const CATALOGUE: &[Rule] = &[
         default_level: Level::Warn,
         short_description: "A test file the configuration never collects",
         full_description: "A test file the tree holds is one the runner's settings never collect, named once per file. It is the tree-state twin of T8, so a repository that arrived with the exclusion already written is told as plainly as one that adds it.",
+        network: Network::None,
+    },
+    Rule {
+        id: "R6",
+        face: Face::Scan,
+        default_level: Level::Warn,
+        short_description: "A text file holds a control character",
+        full_description: "A text file the tree holds carries a control character other than tab, newline and carriage return, named once per file and character at the first line it stands on. It is the tree-state twin of G3, so a file that arrived with a NUL, and that git has shown as binary ever since, is named without waiting for a change to it.",
         network: Network::None,
     },
 ];

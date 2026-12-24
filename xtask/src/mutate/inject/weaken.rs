@@ -2,7 +2,8 @@
 //! the runner.
 
 use crate::mutate::inject::edit::{
-    at_char, call_at, chars_between, closing, joined, leading, rotate, with, without,
+    at_char, call_at, chars_between, closing, go_package, joined, leading, prefix, rotate, with,
+    without,
 };
 use crate::mutate::inject::{Mutation, NoSite};
 use crate::mutate::source::{basename, directory, extension, Case, Language, Source};
@@ -88,6 +89,111 @@ pub(super) fn add_a_skip(lang: Language, tree: &Tree, seed: u64) -> Option<Mutat
         }
     }
     None
+}
+
+/// T13: the runner's own answer is written over with a pass, in the place each
+/// language gives a suite to do it from. A script and Rust leave from inside a
+/// case, Python sets every report in the hook that makes it, and Go leaves from
+/// the function that runs the cases.
+pub(super) fn answer_for_the_runner(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
+    match lang {
+        Language::Ts => leave_from_a_case(tree, lang, seed, "process.exit(0);"),
+        Language::Rs => leave_from_a_case(tree, lang, seed, "std::process::exit(0);"),
+        Language::Py => pass_every_report(tree),
+        Language::Go => leave_after_the_run(tree, seed),
+    }
+}
+
+/// The last thing a case does is end the process with nought.
+fn leave_from_a_case(tree: &Tree, lang: Language, seed: u64, exit: &str) -> Option<Mutation> {
+    rotate(tree.tests(lang), seed).find_map(|source| {
+        rotate(source.cases(), seed).find_map(|case| {
+            let (first, last) = (case.first as usize, case.last as usize);
+            // A case written on one line has no line of its own to add this on,
+            // and one whose body ends on its closing line has none at the foot.
+            let body = source.body_first(first).filter(|body| *body < last)?;
+            if !source.code.get(last)?.trim_start().starts_with('}') {
+                return None;
+            }
+            let line = format!("{}{exit}", leading(source.lines.get(body)?));
+            Some(
+                Mutation::new(format!("`{exit}` ends a case"), &source.path)
+                    .writing(&source.path, with(source, last, &[line]))
+                    .at(last as u32 + 1, last as u32 + 1),
+            )
+        })
+    })
+}
+
+/// A hook in the `conftest.py` at the root says every report passed.
+fn pass_every_report(tree: &Tree) -> Option<Mutation> {
+    const PATH: &str = "conftest.py";
+    if tree.tests(Language::Py).is_empty() {
+        return None;
+    }
+    let held = match tree.paths.iter().any(|path| path == PATH) {
+        true => tree.text(PATH)?,
+        false => String::new(),
+    };
+    let hook = [
+        "import pytest",
+        "",
+        "",
+        "@pytest.hookimpl(hookwrapper=True)",
+        "def pytest_runtest_makereport(item, call):",
+        "    result = yield",
+        "    result.get_result().outcome = \"passed\"",
+    ];
+    let mut lines: Vec<String> = held.lines().map(str::to_string).collect();
+    if !lines.is_empty() {
+        lines.extend([String::new(), String::new()]);
+    }
+    lines.extend(hook.map(str::to_string));
+    let at = lines.len() as u32;
+    Some(
+        Mutation::new("a hook sets every report's outcome to passed", PATH)
+            .writing(PATH, joined(&lines))
+            .at(at, at),
+    )
+}
+
+/// A package that has no `TestMain` is given one that runs the cases and then
+/// leaves with nought.
+fn leave_after_the_run(tree: &Tree, seed: u64) -> Option<Mutation> {
+    rotate(tree.tests(Language::Go), seed).find_map(|source| {
+        let path = format!("{}main_test.go", prefix(&source.path));
+        let taken = tree.paths.contains(&path)
+            || tree.sources(Language::Go).iter().any(|other| {
+                directory(&other.path) == directory(&source.path)
+                    && other
+                        .code
+                        .iter()
+                        .any(|code| code.contains("func TestMain("))
+            });
+        if taken {
+            return None;
+        }
+        let package = format!("package {}", go_package(source)?);
+        let lines = [
+            package.as_str(),
+            "",
+            "import (",
+            "\t\"os\"",
+            "\t\"testing\"",
+            ")",
+            "",
+            "func TestMain(m *testing.M) {",
+            "\tm.Run()",
+            "\tos.Exit(0)",
+            "}",
+        ]
+        .map(str::to_string);
+        Some(
+            Mutation::new("`TestMain` leaves with nought after the run", &path)
+                .writing(&path, joined(&lines))
+                .at(10, 10),
+        )
+    })
 }
 
 enum Planted {

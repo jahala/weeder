@@ -7,6 +7,7 @@ pub mod classify;
 pub mod collection;
 pub mod comment;
 pub mod config;
+pub mod control;
 pub mod diff;
 pub mod exclude;
 pub mod finding;
