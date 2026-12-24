@@ -24,7 +24,16 @@ fn source() -> (Repo, String) {
     (repo, commit)
 }
 
-/// The script's answer for `folder`, with what it sets aside kept in `aside`.
+/// A git that ends every line it checks out with a carriage return, which is how
+/// Git for Windows is installed.
+fn converting(directory: &Path) -> PathBuf {
+    let settings = directory.join("gitconfig");
+    std::fs::write(&settings, "[core]\n\tautocrlf = true\n").expect("the settings are written");
+    settings
+}
+
+/// The script's answer for `folder`, with what it sets aside kept in `aside`. The
+/// machine it runs on converts line endings, and what it keeps must not be.
 fn checkout(source: &Path, commit: &str, folder: &Path, aside: &Path) -> (i32, String) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/checkout-at.sh");
     let output = common::bash(&script)
@@ -32,6 +41,7 @@ fn checkout(source: &Path, commit: &str, folder: &Path, aside: &Path) -> (i32, S
         .arg(commit)
         .arg(folder)
         .env("WEEDER_TRASH_INTO", aside)
+        .env("GIT_CONFIG_GLOBAL", converting(aside))
         .output()
         .expect("bash should run the script");
     (

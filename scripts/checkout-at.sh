@@ -54,7 +54,9 @@ mkdir -p "$(dirname "$folder")"
 # This run's own scratch, removed by this run whatever happens to it.
 partial="$(mktemp -d "$folder.partial.XXXXXX")"
 trap '[ ! -d "$partial" ] || rm -r -f -- "$partial"' EXIT
-git clone -q --no-checkout "$source_url" "$partial"
+# The evidence reads bytes, so the files are kept as the commit holds them
+# whatever this machine's git does with line endings.
+git clone -q --no-checkout -c core.autocrlf=false "$source_url" "$partial"
 git -C "$partial" -c advice.detachedHead=false checkout -q "$commit"
 mv "$partial" "$folder"
 whole || {
