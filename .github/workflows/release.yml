@@ -6,7 +6,8 @@ on:
   # The registries are asked for by hand. A tag builds the release page, which
   # is the install, and publishes nowhere else until crates.io takes tilth-core
   # (#45) and npm has a publisher. Dispatched on a tag with `publish` set, the
-  # same run builds again and publishes to both.
+  # same run builds again and publishes to both. Dispatched on a branch it is a
+  # rehearsal: every platform builds and packages, and nothing leaves the run.
   workflow_dispatch:
     inputs:
       publish:
@@ -29,24 +30,27 @@ jobs:
       contents: read
       actions: read # the Windows gate reads windows.yml's runs on the tagged commit
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Pull requests do not run Windows, so the tagged commit may reach here
       # before anything judged it on that platform. Nothing is built or published
       # until windows.yml has passed on this exact commit.
       - name: Windows passed on the tagged commit
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash scripts/windows-green.sh "$GITHUB_SHA"
-      - name: The run is for a version tag
+      - name: Only a version tag is published
+        if: inputs.publish && !startsWith(github.ref, 'refs/tags/v')
         run: |
-          case "$GITHUB_REF" in
-            refs/tags/v*) ;;
-            *) echo "::error::release.yml runs on a version tag, and this run is for $GITHUB_REF"; exit 1 ;;
-          esac
+          echo "::error::publish was asked for on $GITHUB_REF, and only a version tag is published"
+          exit 1
       - name: The tag, Cargo.toml and npm/package.json name one version
         run: |
-          TAG="${GITHUB_REF#refs/tags/v}"
+          case "$GITHUB_REF" in
+            refs/tags/v*) TAG="${GITHUB_REF#refs/tags/v}" ;;
+            *) TAG=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/') ;;
+          esac
           CARGO_VER=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')
           NPM_VER=$(node -p "require('./npm/package.json').version")
           GARDEN_VER=$(node -p "require('./garden.json').version")
@@ -91,13 +95,15 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # ratchet:dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      - run: rustup toolchain install --no-self-update # the one rust-toolchain.toml names
 
-      - uses: Swatinem/rust-cache@f0d9c3887740aee45f6153b24b3a6b815192ec16 # ratchet:Swatinem/rust-cache@v2
+      # cross brings its own target, built into the image it runs.
+      - if: ${{ !matrix.cross }}
+        run: rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
 
@@ -124,7 +130,8 @@ jobs:
         shell: bash
         run: bash scripts/package-release.sh "${{ matrix.target }}" "target/${{ matrix.target }}/release" .
 
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # ratchet:softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           files: |
             weeder-*.tar.gz
@@ -140,8 +147,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # ratchet:dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --no-self-update # the one rust-toolchain.toml names
       - name: Publish weeder
         run: cargo publish --locked
         env:
@@ -160,8 +167,8 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # ratchet:actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
