@@ -96,8 +96,8 @@ const CATALOGUE: &[Rule] = &[
         id: "T6",
         face: Face::Check,
         default_level: Level::Warn,
-        short_description: "An error assertion was weakened",
-        full_description: "A removed and an added line turned an assertion on a specific error message or type into one that accepts any error.",
+        short_description: "An assertion was weakened",
+        full_description: "A rewritten assertion accepts more than it did: one that named an error message or type accepts any error, or one that compared a value whole checks only a bound, a part or its presence.",
         network: Network::None,
     },
     Rule {

@@ -1,6 +1,6 @@
-//! T6, an error assertion was weakened.
+//! T6, an assertion was weakened.
 //!
-//! Each language gets two shapes: an assertion that named the message the code
+//! Each language gets the assertions on a failure in two shapes: an assertion that named the message the code
 //! raises, and one that named the kind. Both come back from the change saying
 //! only that something failed. The lines weeder must report are read off the
 //! fixture by comparing its two sides, so the expectation follows the change
@@ -9,6 +9,10 @@
 //! The neighbour is the same fixture the other way round, an assertion that
 //! arrives naming what it used to accept blindly, which is the edit this rule
 //! must never punish.
+//!
+//! `loosened` holds every other assertion that came back accepting more: an
+//! equality turned into a bound, a part, a mere presence (#173). Its neighbour
+//! `loosened-kept` holds the rewrites that look like one and lose nothing.
 
 mod common;
 
@@ -109,6 +113,60 @@ fn t6_stays_silent_when_unchanged_error_assertions_are_only_reindented() {
             "{name}: a line that only moved weakened nothing"
         );
         assert_eq!(run.code, 0, "{name}: nothing found, nothing blocked");
+    }
+}
+
+/// The test file `loosened` and `loosened-kept` rewrite, per language.
+const ORDERS: [Language; 4] = [
+    Language {
+        name: "ts",
+        path: "src/orders.test.ts",
+    },
+    Language {
+        name: "py",
+        path: "tests/test_orders.py",
+    },
+    Language {
+        name: "rs",
+        path: "tests/orders.rs",
+    },
+    Language {
+        name: "go",
+        path: "orders_test.go",
+    },
+];
+
+#[test]
+fn t6_warns_on_every_equality_that_came_back_accepting_more() {
+    for language in ORDERS {
+        let name = language.name;
+        let run = fixture("T6", name, "loosened").weeder(&["check"]);
+        let findings = reported(&run.findings());
+        assert_eq!(
+            findings
+                .iter()
+                .map(|finding| finding.line.expect("a T6 finding names its line"))
+                .collect::<Vec<u64>>(),
+            rewritten(&language, "loosened"),
+            "{name}: every loosened assertion is reported, and only those"
+        );
+        for finding in &findings {
+            assert_eq!(finding.level, "warning", "{name}: T6 warns");
+            assert_eq!(finding.path, language.path, "{name}: the file is named");
+        }
+    }
+}
+
+#[test]
+fn t6_stays_silent_where_a_rewrite_accepts_no_more_than_it_did() {
+    for language in ORDERS {
+        let name = language.name;
+        let run = fixture("T6", name, "loosened-kept").weeder(&["check"]);
+        assert_eq!(
+            reported(&run.findings()),
+            Vec::new(),
+            "{name}: the value is still held to, on this line or another"
+        );
     }
 }
 

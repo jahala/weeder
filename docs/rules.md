@@ -254,11 +254,13 @@ A removed and an added line in one hunk hold the same approximate assertion or t
 Snapshot, golden or fixture files that were already there changed in a diff that also changes production code, so the expectation moved to meet the code. A file the same change adds, and a test double the tests run, a file git keeps executable or one that opens with a shebang, are not expectations.
 
 <a id="T6"></a>
-## T6: An error assertion was weakened
+## T6: An assertion was weakened
 
 `check` · warns by default
 
-A removed and an added line turned an assertion on a specific error message or type into one that accepts any error.
+A rewritten assertion accepts more than it did: one that named an error message or type accepts any error, or one that compared a value whole checks only a bound, a part or its presence.
+
+The value is followed within its case, so a check that moved is not one that loosened, and a rewrite is left alone where another line of the case still compares the same value whole. So are the same claim in other words, such as `== None` written `is None` or `== []` written as an empty length, and an equality that came back within a slack, which is how a float is compared.
 
 <a id="T7"></a>
 ## T7: A rename took a test out of the runner

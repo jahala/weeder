@@ -14,3 +14,4 @@ pub mod moved;
 pub mod retired;
 pub mod subject;
 pub mod vocab;
+pub mod weaker;
