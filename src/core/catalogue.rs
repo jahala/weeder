@@ -267,6 +267,14 @@ const CATALOGUE: &[Rule] = &[
         network: Network::None,
     },
     Rule {
+        id: "C5",
+        face: Face::Check,
+        default_level: Level::Warn,
+        short_description: "A checker was told to look away",
+        full_description: "An added line of a production file switches a checker off for what is beside it and gives no reason: a comment that disables a linter, a type checker or a coverage tool, a Rust attribute that allows a warning, or a TypeScript cast through `any` or `unknown`. A directive that says why, one in a test, one that only moved, an import for the type checker alone and a name `__init__.py` hands on are left alone.",
+        network: Network::None,
+    },
+    Rule {
         id: "G1",
         face: Face::Check,
         default_level: Level::Block,

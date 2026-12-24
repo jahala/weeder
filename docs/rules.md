@@ -452,6 +452,17 @@ lint, check, rule, warn or error. A dependency that happens to be called
 shapes warn until a wider corpus can measure them: the calibration corpus is
 mostly Rust and Go and held none.
 
+<a id="C5"></a>
+## C5: A checker was told to look away
+
+`check` · warns by default
+
+An added line of a production file switches a checker off for what is beside it and gives no reason: a comment that disables a linter, a type checker or a coverage tool, a Rust attribute that allows a warning, or a TypeScript cast through `any` or `unknown`. A directive that says why, one in a test, one that only moved, an import for the type checker alone and a name `__init__.py` hands on are left alone.
+
+C4 reads the settings a gate is loosened in, and C5 the same thing said one line at a time: `// @ts-ignore`, `// eslint-disable-next-line`, `/* istanbul ignore next */`, `as any`, `# type: ignore`, `# noqa`, `# pylint: disable`, `# pragma: no cover`, `//nolint`, `#nosec`, `#[allow(…)]`. Each is read where its tool would read it, so the same words in a string or in the middle of a sentence are no directive.
+
+A reason clears the finding. It goes where the tool takes one, `-- why` behind an `eslint-disable`, `reason = "why"` in an attribute, the words behind `@ts-expect-error`, or in a comment on the same line. A lint added to an attribute already written over several lines is not seen, because the line that opens the attribute did not change.
+
 <a id="G1"></a>
 ## G1: A conflict marker was committed
 

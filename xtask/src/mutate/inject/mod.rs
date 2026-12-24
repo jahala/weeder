@@ -25,7 +25,7 @@ use crate::mutate::inject::boundary::{
 };
 use crate::mutate::inject::gate::{
     add_a_blob, broaden_an_ignore, commit_a_conflict, edit_a_guardrail, edit_a_workflow,
-    hide_a_file_behind_a_nul, silence_a_check_step,
+    hide_a_file_behind_a_nul, look_away, silence_a_check_step,
 };
 use crate::mutate::inject::hollow::{
     assert_on_a_double, check_nothing, echo_a_literal, mock_the_unit_under_change,
@@ -152,6 +152,7 @@ fn planter(rule: &str) -> Option<Planter> {
         "C2" => |lang, tree, seed| broaden_an_ignore(lang, tree, seed).ok_or(NoSite::Absent),
         "C3" => |lang, tree, seed| edit_a_workflow(lang, tree, seed).ok_or(NoSite::Absent),
         "C4" => |lang, tree, seed| silence_a_check_step(lang, tree, seed).ok_or(NoSite::Absent),
+        "C5" => |lang, tree, seed| look_away(lang, tree, seed).ok_or(NoSite::Absent),
         "G1" => |lang, tree, seed| commit_a_conflict(lang, tree, seed).ok_or(NoSite::Absent),
         "G2" => |lang, tree, seed| add_a_blob(lang, tree, seed).ok_or(NoSite::Absent),
         "G3" => |lang, tree, seed| hide_a_file_behind_a_nul(lang, tree, seed).ok_or(NoSite::Absent),
@@ -291,6 +292,11 @@ mod tests {
     #[test]
     fn an_echoed_literal_is_planted_and_read_back_in_every_language() {
         read_back("T12", echo_a_literal);
+    }
+
+    #[test]
+    fn a_checker_told_to_look_away_is_planted_and_read_back_in_every_language() {
+        read_back("C5", look_away);
     }
 
     #[test]
