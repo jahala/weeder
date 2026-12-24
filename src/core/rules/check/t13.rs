@@ -61,10 +61,9 @@ fn forged(change: &Change) -> Vec<Detection> {
     }
     change
         .added()
-        .filter_map(|(line, _)| {
-            (sets_a_result(side, line) || leaves_with_nought(side, line))
-                .then(|| finding(path, line, side.mask().outside_comments(line).trim()))
-        })
+        .map(|(line, _)| line)
+        .filter(|line| sets_a_result(side, *line) || leaves_with_nought(side, *line))
+        .map(|line| finding(path, line, side.mask().outside_comments(line).trim()))
         .collect()
 }
 
@@ -100,10 +99,11 @@ fn sets_a_result(side: &Side, line: u32) -> bool {
     // is the same column in the other.
     let value: String = text.chars().skip(target.chars().count() + 1).collect();
     let value = value.trim().trim_matches(['"', '\'']);
-    names(target).last().is_some_and(|name| {
-        name.receiver().is_some_and(|receiver| receiver != "self")
-            && RESULTS.contains(&(name.last(), value))
-    })
+    // Whatever the result hangs off, a name or the call that hands it over.
+    target
+        .trim()
+        .rsplit_once('.')
+        .is_some_and(|(holder, member)| holder != "self" && RESULTS.contains(&(member, value)))
 }
 
 /// Whether a line ends the process with nought where the runner was to answer.

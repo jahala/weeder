@@ -17,7 +17,8 @@
 //! `__init__.py` handing on names it does not use itself.
 //!
 //! A directive that moved is not a new one, so what is reported is what the
-//! whole change holds more of than its base did.
+//! whole change holds more of than its base did. It is reported once for a file,
+//! at the first line that says it, however many do.
 
 use std::collections::BTreeMap;
 
@@ -71,15 +72,20 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         let Some(path) = change.diff.new_path.as_deref() else {
             continue;
         };
+        // The same thing said forty times in one file is one thing to look at.
+        let mut unexplained: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         for (line, _) in change.added() {
-            let unexplained = directives(change, &change.after, line)
-                .into_iter()
-                .filter(|directive| !directive.explained)
-                .find(|directive| gained.get(&directive.said).is_some_and(|net| *net > 0));
-            if let Some(directive) = unexplained {
-                findings.push(finding(path, line, &directive.said));
+            for directive in directives(change, &change.after, line) {
+                if !directive.explained && gained.get(&directive.said).is_some_and(|net| *net > 0) {
+                    unexplained.entry(directive.said).or_default().push(line);
+                }
             }
         }
+        findings.extend(
+            unexplained.iter().filter_map(|(said, lines)| {
+                Some(finding(path, *lines.first()?, lines.len(), said))
+            }),
+        );
     }
     findings
 }
@@ -317,7 +323,11 @@ fn is_customary(change: &Change, side: &Side, line: u32) -> bool {
         })
 }
 
-fn finding(path: &str, line: u32, said: &str) -> Detection {
+fn finding(path: &str, line: u32, times: usize, said: &str) -> Detection {
+    let place = match times {
+        1 => String::new(),
+        times => format!(", on {times} lines of this file, this one first"),
+    };
     Detection {
         stamp: Stamp::Rule,
         path: path.to_string(),
@@ -326,7 +336,7 @@ fn finding(path: &str, line: u32, said: &str) -> Detection {
             end_line: line,
         }),
         message: Message {
-            what: format!("a checker was told to look away: `{said}`."),
+            what: format!("a checker was told to look away: `{said}`{place}."),
             why: "whatever it saw here is still there, and nobody reading the change is told what that was.".to_string(),
             next: "fix what the checker saw, or write the reason beside it on the same line.".to_string(),
         },

@@ -10,14 +10,20 @@ mod common;
 
 use common::{fixture, fixture_file, Finding};
 
-/// Every line of `fire` the rule has to name, by the text it is written with,
-/// and what the finding quotes of it.
-const LOOKED_AWAY: [(&str, &str, &[(&str, &str)]); 4] = [
+/// A line of `fire`, by the text it is written with, and what the finding
+/// quotes of it.
+type Named = (&'static str, &'static str);
+
+/// Every line the rule has to name, by language and file.
+const LOOKED_AWAY: [(&str, &str, &[Named]); 4] = [
     (
         "ts",
         "src/price.ts",
         &[
-            ("return raw as any;", "as any"),
+            (
+                "return raw as any;",
+                "`as any`, on 2 lines of this file, this one first",
+            ),
             (
                 "return price as unknown as Record<string, string>;",
                 "as unknown as",

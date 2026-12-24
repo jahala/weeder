@@ -34,7 +34,7 @@
 - [x] (code) C2 warns when an ignore file gains a pattern matching source or test paths and stays silent on build-output patterns · tests/rule_c2.rs @051aed7 · by cli
 - [x] (code) G2 warns on an added file above 1 MiB and on an added binary, and stays silent on a small text file and on a tracked binary that only changes · tests/rule_g2.rs @5a92f8f · by cli
 - [x] (code) `[scope] exclude` in `weeder.toml` is a list of gitignore-style patterns from the repository root, written by any repository, that `check` and `scan` skip for every rule, each pattern reported once at note level with the count of files it set aside, so an exclusion is as visible as an allowance; an absolute path, a `..`, a pattern that matches everything, or one that matches a guardrail file is refused with exit 3 and a message naming it · tests/config_exclude.rs @ae19f6a · by cli
-- [ ] (code) C5 warns on each directive the change adds to production code without a reason, in ts, py, rs and go: a linter, a type checker, a compiler warning or a coverage tool switched off, and a cast through `any` or `unknown`; and stays silent on one that says why where its tool takes a reason or on the same line, on one in a test, on an import under `TYPE_CHECKING` or handed on by `__init__.py`, on one that only moved, and on the same words in a string or a sentence (#174) · tests/rule_c5.rs
+- [x] (code) C5 warns on each directive the change adds to production code without a reason, in ts, py, rs and go: a linter, a type checker, a compiler warning or a coverage tool switched off, and a cast through `any` or `unknown`; and stays silent on one that says why where its tool takes a reason or on the same line, on one in a test, on an import under `TYPE_CHECKING` or handed on by `__init__.py`, on one that only moved, and on the same words in a string or a sentence (#174) · tests/rule_c5.rs @ae94af31a7532b · by cli
 
 ## Needs #rules-tests
 
@@ -50,6 +50,7 @@
 - 2026-11-11 S2 in bash narrowed, plotplot's ruling: on this repository's 50 scripts the plain `|| true` shape warned 35 times, nearly all deliberate (`grep -c`, `diff`, cleanup after `kill`), and a `|| true` whose stderr still prints swallows nothing. S2 now fires only where the command's error output is also discarded, which leaves 10
 - 2026-12-24 #174 is C5, beside C4: both are a gate loosened, C4 in its settings and C5 on the line. It warns, because plenty of these are right and only a person can say which
 - 2026-12-24 the corpus was read before the rule was written: a directive arrives in about one commit in twenty of the Rust and TypeScript sources, and the honest ones either sit in a test, where a wrong value is the point, or say why. So production code only, and a reason clears it. A reason is not judged, as an allowance's is not
+- 2026-12-24 swept over 1,729 commits of the corpus: C5 speaks on 33 of them, and each line it names is an escape hatch with nothing said beside it. One commit cast the same way on nine lines of one file, so a directive is reported once for a file, with how many lines say it
 - 2026-12-24 left out on purpose: `shellcheck disable`, since the issue names four languages and bash is not one; and a lint added inside an attribute already written over several lines, whose opening line the change left alone
 </script>
 <script src="loop.js"></script>
