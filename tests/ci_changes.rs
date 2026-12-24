@@ -254,7 +254,7 @@ fn the_workflow_runs_each_costly_job_where_the_change_can_move_it() {
             && recall.contains(
                 "if: always() && github.event_name == 'pull_request' && needs.changes.outputs.recall != 'false'"
             )
-            && recall.contains("bash scripts/check/recall-bar.sh"),
+            && recall.contains("bash scripts/check/recall-bar.sh --public"),
         "a pull request that can move recall is held to the bar, a failed answer included:\n{recall}"
     );
     assert!(
