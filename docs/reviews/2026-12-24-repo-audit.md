@@ -141,7 +141,7 @@ Tags: **now** can be done by an agent; **human** needs the owner or an account; 
 | G9 | The two-key allowance is unproven live (#171) | human | a second account approves a real pull request |
 | G10 | Owner items on the map | human | `windows` c5, `pr-comment` c6, `release` c8 and c9, `weeder` c4 |
 | G11 | The committed report, ledger and audits still describe 0.6.0, and are sealed to one another (#201) | now | they are written again together, by the code the next release tags |
-| G12 | A rule change can lower recall and land green, as #183 did (#202) | now | a pull request that touches a rule fails where the campaign falls under the bar |
+| G12 | A rule change can lower recall and land green, as #183 did (#202) | done | a pull request that touches a rule fails where the campaign falls under the bar (D-43) |
 
 ## Decisions for the owner
 

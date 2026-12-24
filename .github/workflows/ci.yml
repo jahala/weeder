@@ -63,12 +63,15 @@ jobs:
   # Whether a pull request changed code or only prose (#35). The check job
   # runs either way, because the self-check judges every file in the tree and
   # several tests read the docs; only the latency job skips a pull request of
-  # prose. A push to master is always code, so the main line runs both.
+  # prose. A push to master is always code, so the main line runs both. The same
+  # answer says whether the change can move what weeder catches, which is what
+  # the recall job runs on.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.paths.outputs.code }}
+      recall: ${{ steps.paths.outputs.recall }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,8 +82,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         # The script asks git for the range itself, renames split into the
-        # path left and the path reached, and reads a range git cannot answer
-        # for as code.
+        # path left and the path reached, and answers yes to both for a range
+        # git cannot answer for. A push asks only about code: what it carries
+        # was measured on its pull request.
         run: |
           if [ "$EVENT" = pull_request ]; then
             bash scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
@@ -112,7 +116,7 @@ jobs:
       - run: rustup toolchain install --no-self-update # the one rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: release
+          shared-key: release
       # The adversarial matrix runs each language's own test runner: `weeder bite`
       # judges what a suite did, so the suite has to be a real one. node, go and
       # the interpreter are pinned here rather than taken as whatever the image
@@ -133,3 +137,24 @@ jobs:
       # here rather than skipped.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo test --workspace --release
+
+  # A rule can lose a shape with every fixture still passing, and one did: #183
+  # let a test go that 0.6.0 blocks, and it sat on master until somebody ran the
+  # campaign by hand (#202). This plants every anti-pattern in the corpus's real
+  # commits, and fails where a rule the bar holds catches under 95 percent of
+  # them in any language. It runs on the pull requests that can move that number
+  # and on no other, and a changes job that failed is read as a yes.
+  recall:
+    needs: changes
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.recall != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --no-self-update # the one rust-toolchain.toml names
+      # The release build the latency job already keeps, read and never written.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+          save-if: false
+      - run: bash scripts/check/recall-bar.sh

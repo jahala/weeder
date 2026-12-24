@@ -161,6 +161,8 @@ for rule in BLOCKING:
                 f"{rule} in {language}: {measured:.1f}% is under the {BAR:.0f}% bar "
                 f"({row['misses']} of {row['cases']} missed)"
             )
+            # Named here as well as in the report, which a CI run throws away.
+            complaints += re.findall(rf"^- {rule} · {language} · .+$", section, re.M)
 
 # Every warn-level rule is reported, in every language: a figure, or a reason
 # there is none. Warn rules aim at 80 percent, and one under it is named here
