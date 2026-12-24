@@ -50,6 +50,7 @@
 - 2026-11-11 S2 in bash narrowed, plotplot's ruling: on this repository's 50 scripts the plain `|| true` shape warned 35 times, nearly all deliberate (`grep -c`, `diff`, cleanup after `kill`), and a `|| true` whose stderr still prints swallows nothing. S2 now fires only where the command's error output is also discarded, which leaves 10
 - 2026-12-24 #174 is C5, beside C4: both are a gate loosened, C4 in its settings and C5 on the line. It warns, because plenty of these are right and only a person can say which
 - 2026-12-24 the corpus was read before the rule was written: a directive arrives in about one commit in twenty of the Rust and TypeScript sources, and the honest ones either sit in a test, where a wrong value is the point, or say why. So production code only, and a reason clears it. A reason is not judged, as an allowance's is not
+- 2026-12-24 swept over 1,729 commits of the corpus: C5 speaks on 33 of them, and each line it names is an escape hatch with nothing said beside it. One commit cast the same way on nine lines of one file, so a directive is reported once for a file, with how many lines say it
 - 2026-12-24 left out on purpose: `shellcheck disable`, since the issue names four languages and bash is not one; and a lint added inside an attribute already written over several lines, whose opening line the change left alone
 </script>
 <script src="loop.js"></script>

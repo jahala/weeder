@@ -17,7 +17,10 @@ const LOOKED_AWAY: [(&str, &str, &[(&str, &str)]); 4] = [
         "ts",
         "src/price.ts",
         &[
-            ("return raw as any;", "as any"),
+            (
+                "return raw as any;",
+                "`as any`, on 2 lines of this file, this one first",
+            ),
             (
                 "return price as unknown as Record<string, string>;",
                 "as unknown as",
