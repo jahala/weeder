@@ -143,7 +143,8 @@ jobs:
   # campaign by hand (#202). This plants every anti-pattern in the corpus's real
   # commits, and fails where a rule the bar holds catches under 95 percent of
   # them in any language. It runs on the pull requests that can move that number
-  # and on no other, and a changes job that failed is read as a yes.
+  # and on no other, and a changes job that failed is read as a yes. One source
+  # of the corpus is private, and the runner is given no key to it.
   recall:
     needs: changes
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.recall != 'false'
@@ -157,4 +158,4 @@ jobs:
         with:
           shared-key: release
           save-if: false
-      - run: bash scripts/check/recall-bar.sh
+      - run: bash scripts/check/recall-bar.sh --public

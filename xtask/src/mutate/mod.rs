@@ -58,6 +58,10 @@ pub struct Request {
     /// Only these repositories.
     #[arg(long = "repo")]
     pub repos: Vec<String>,
+    /// Leave out the sources the corpus marks private, for a machine that has
+    /// no key to them.
+    #[arg(long)]
+    pub public: bool,
     /// Only these languages.
     #[arg(long = "language")]
     pub languages: Vec<String>,
@@ -129,10 +133,16 @@ pub fn run(request: &Request) -> Result<(), String> {
         .clone()
         .unwrap_or_else(|| corpus::cache_root().join("cases"));
 
-    let repos: Vec<crate::corpus::Repo> = corpus::read(&corpora(request, &root))?
+    let (held, repos): (Vec<_>, Vec<_>) = corpus::read(&corpora(request, &root))?
         .into_iter()
         .filter(|repo| request.repos.is_empty() || request.repos.iter().any(|n| n == &repo.name))
-        .collect();
+        .partition(|repo| request.public && repo.private);
+    for repo in held {
+        println!(
+            "{} is private, so this run plants nothing in it.",
+            repo.name
+        );
+    }
     if repos.is_empty() {
         return Err("no repository of the corpus was named".to_string());
     }

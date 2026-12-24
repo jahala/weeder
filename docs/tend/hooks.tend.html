@@ -28,7 +28,7 @@ Gemini CLI: `BeforeTool` with the same command test, answered with Gemini's deci
 - [!] (human) the owner signs in to Gemini CLI on this machine and runs `scripts/proof/gemini-stop.sh`, which captures a real AfterAgent run refusing a premature done and allowing a clean one into `docs/proof-2026-09.md` · scripts/proof/gemini-stop.sh
 - [x] (code) at the stop event over a tree whose only change is an untracked production file carrying a stub, `weeder hook claude` blocks with the table as the reason, and the pre-commit hook `guard` installs still judges the index alone · tests/hook_untracked.rs @6b71917 · by cli
 - [x] (code) `weeder hook claude` finds the commit behind a launcher, `env`, `command`, `exec`, `nice`, `nohup`, `sudo`, `timeout` and `xargs`, and lets the same launchers run anything else · tests/hook_claude.rs @d004d6654331bc · by cli
-- [ ] (code) at the stop event over a clean tree, `weeder hook` blocks where a commit the session made carries a finding that blocks, says so, and allows the turn once a new commit repairs it or its trailer allows it; a commit made before the session, pulled, rebased onto or merged in is not the session's · tests/hook_session.rs
+- [x] (code) at the stop event over a clean tree, `weeder hook` blocks where a commit the session made carries a finding that blocks, says so, and allows the turn once a new commit repairs it or its trailer allows it; a commit made before the session, pulled, rebased onto or merged in is not the session's · tests/hook_session.rs @52059bf98c5046 · by cli
 
 ## Needs #check-face
 

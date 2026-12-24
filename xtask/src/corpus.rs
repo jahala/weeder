@@ -26,6 +26,8 @@ pub struct Repo {
     pub source: String,
     /// The commit the window ends at, as a full forty-character sha.
     pub tip: String,
+    /// Whether only its owner's machines can fetch it.
+    pub private: bool,
 }
 
 impl Repo {
@@ -48,6 +50,8 @@ struct RawRepo {
     name: String,
     source: String,
     tip: String,
+    #[serde(default)]
+    private: bool,
 }
 
 /// What a corpus could not be read as.
@@ -105,6 +109,7 @@ pub fn read(path: &Path) -> Result<Vec<Repo>, CorpusError> {
             name: repo.name,
             source: repo.source,
             tip: repo.tip,
+            private: repo.private,
         })
         .collect();
 
