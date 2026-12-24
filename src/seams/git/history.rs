@@ -1,7 +1,9 @@
 //! Commits, and what one says about another.
 
+use crate::core::session::Move;
 use crate::seams::git::diff::resolve_base;
 use crate::seams::git::run::{attempt, run, run_lossy, GitError};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The tree object every git repository shares for "nothing at all". A
@@ -29,6 +31,57 @@ pub fn commit_and_parents(root: &Path, reference: &str) -> Result<Vec<String>, G
     Ok(output.split_whitespace().map(ToString::to_string).collect())
 }
 
+/// The parents of each of these commits, in order, asked of git at once.
+pub fn parents_of(
+    root: &Path,
+    commits: &BTreeSet<String>,
+) -> Result<BTreeMap<String, Vec<String>>, GitError> {
+    if commits.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut arguments = vec!["rev-list", "--no-walk=unsorted", "--parents"];
+    arguments.extend(commits.iter().map(String::as_str));
+    let listed = run(root, &arguments)?;
+    Ok(listed
+        .lines()
+        .filter_map(|line| {
+            let mut commits = line.split_whitespace().map(ToString::to_string);
+            Some((commits.next()?, commits.collect()))
+        })
+        .collect())
+}
+
+/// Where `HEAD` has been in this worktree, newest first, as git's own log of it
+/// says. A `HEAD` with no commit yet has been nowhere, and a repository told to
+/// keep no log remembers nothing.
+pub fn head_moves(root: &Path) -> Result<Vec<Move>, GitError> {
+    if !has_ref(root, "HEAD")? {
+        return Ok(Vec::new());
+    }
+    let logged = run_lossy(
+        root,
+        &[
+            "log",
+            "--walk-reflogs",
+            "--date=raw",
+            "--format=%H%x00%gd%x00%gs",
+            "HEAD",
+        ],
+    )?;
+    Ok(logged
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\u{0}');
+            let commit = fields.next()?.to_string();
+            // `HEAD@{1766600000 +0100}`: the seconds are when.
+            let at = fields.next()?.split_once('{')?.1;
+            let at = at.split([' ', '}']).next()?.to_string();
+            let how = fields.next()?.to_string();
+            Some(Move { commit, at, how })
+        })
+        .collect())
+}
+
 /// Whether a ref resolves at all.
 pub fn has_ref(root: &Path, reference: &str) -> Result<bool, GitError> {
     match resolve_ref(root, reference) {
@@ -40,8 +93,14 @@ pub fn has_ref(root: &Path, reference: &str) -> Result<bool, GitError> {
 
 /// The messages of the commits a range carries, newest first, for the trailers
 /// an author wrote there. A base of the empty tree names no commit to start
-/// after, so the range is the tip's whole history.
-pub fn commit_messages(root: &Path, base: &str, tip: &str) -> Result<Vec<String>, GitError> {
+/// after, so the range is the tip's whole history. What the range brought in from
+/// elsewhere speaks for itself and not for the range, so its messages stay out.
+pub fn commit_messages(
+    root: &Path,
+    base: &str,
+    tip: &str,
+    brought: &[String],
+) -> Result<Vec<String>, GitError> {
     let commit = resolve_base(root, base)?;
     if !has_ref(root, tip)? {
         return Ok(Vec::new());
@@ -54,7 +113,12 @@ pub fn commit_messages(root: &Path, base: &str, tip: &str) -> Result<Vec<String>
     };
     // A commit message is whatever its author typed, and a trailer written in a
     // message with a byte weeder cannot read still has to be honoured.
-    let output = run_lossy(root, &["log", "--format=%B%x00", &range])?;
+    let mut arguments = vec!["log", "--format=%B%x00", &range];
+    if !brought.is_empty() {
+        arguments.push("--not");
+        arguments.extend(brought.iter().map(String::as_str));
+    }
+    let output = run_lossy(root, &arguments)?;
     Ok(output
         .split('\u{0}')
         .map(str::trim)

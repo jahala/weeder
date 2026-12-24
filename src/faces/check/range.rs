@@ -52,7 +52,7 @@ pub(super) fn range(root: &Path, request: &Request) -> Result<Range, String> {
     let (law, base) = match &request.base {
         Some(base) => {
             let base = merge_base(root, base, request.tip.as_deref().unwrap_or("HEAD"))?;
-            (base.clone(), base)
+            (base.clone(), joined(root, &base, &request.brought, &after)?)
         }
         None => ("HEAD".to_string(), start(root, &after)?),
     };
@@ -62,10 +62,16 @@ pub(super) fn range(root: &Path, request: &Request) -> Result<Range, String> {
 /// Where a change on top of `HEAD` that ends here starts.
 fn start(root: &Path, after: &Source) -> Result<String, String> {
     let heads = git::merge_heads(root).map_err(|error| error.to_string())?;
+    joined(root, "HEAD", &heads, after)
+}
+
+/// A commit with others merged into it, as the tree git makes of them, or the
+/// commit itself where there are none.
+fn joined(root: &Path, onto: &str, heads: &[String], after: &Source) -> Result<String, String> {
     if heads.is_empty() {
-        return Ok("HEAD".to_string());
+        return Ok(onto.to_string());
     }
-    git::merged_tree(root, &heads, &|paths| blobs(root, after, paths))
+    git::merged_tree(root, onto, heads, &|paths| blobs(root, after, paths))
         .map_err(|error| error.to_string())
 }
 

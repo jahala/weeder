@@ -228,6 +228,7 @@ pub fn replay_case_in(
         cwd: root.clone(),
         base: Some(parent.clone()),
         tip: None,
+        brought: Vec::new(),
         staged: false,
         scope: scopes(&planted.arguments)?,
         // A commit judged against its parent, which is a history: the desk it

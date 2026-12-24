@@ -2,11 +2,12 @@
 
 use crate::core::merge::settled;
 use crate::seams::fs;
-use crate::seams::git::history::{merge_base, EMPTY_TREE};
+use crate::seams::git::history::{merge_base, resolve_ref, EMPTY_TREE};
 use crate::seams::git::object::{files_at_ref, Blob};
-use crate::seams::git::run::{attempt_with, attempt_writing, run, GitError};
+use crate::seams::git::run::{attempt_with, attempt_writing, GitError};
+use crate::seams::git::setting::own_file;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The commits being merged into `HEAD`, and none where no merge is under way.
 /// git keeps them in a file of the worktree's own, one to a line: a merge of
@@ -31,20 +32,23 @@ pub fn merge_heads(root: &Path) -> Result<Vec<String>, GitError> {
 /// Reads each of these paths as the merge ended with it.
 pub type Ending<'a> = dyn Fn(&[&str]) -> Result<Vec<Option<Blob>>, GitError> + 'a;
 
-/// The tree git makes of `HEAD` and these commits, with each conflict replaced
+/// The tree git makes of one commit and these others, with each conflict replaced
 /// by what it leaves settled. The objects are written beside the repository's
 /// own and no ref names them, so git clears them away as it does any other.
-pub fn merged_tree(root: &Path, heads: &[String], ending: &Ending) -> Result<String, GitError> {
-    let mut ours = run(root, &["rev-parse", "--verify", "HEAD"])?
-        .trim_end()
-        .to_string();
+pub fn merged_tree(
+    root: &Path,
+    onto: &str,
+    heads: &[String],
+    ending: &Ending,
+) -> Result<String, GitError> {
+    let mut ours = resolve_ref(root, onto)?;
     for (merged, theirs) in heads.iter().enumerate() {
         // Past the first, one side is a tree and has no history to find where
         // the two parted, so weeder says where.
         let from = if merged == 0 {
             None
         } else {
-            let shared = merge_base(root, "HEAD", theirs)?;
+            let shared = merge_base(root, onto, theirs)?;
             Some(shared.unwrap_or_else(|| EMPTY_TREE.to_string()))
         };
         ours = merge(root, &ours, theirs, from.as_deref(), ending)?;
@@ -176,10 +180,4 @@ fn write(
     } else {
         Err(attempt.refusal(arguments))
     }
-}
-
-/// A file git keeps for this worktree alone.
-fn own_file(root: &Path, name: &str) -> Result<PathBuf, GitError> {
-    let path = run(root, &["rev-parse", "--git-path", name])?;
-    Ok(root.join(path.trim_end()))
 }

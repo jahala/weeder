@@ -384,6 +384,7 @@ fn blocked_findings(
         cwd: repo.to_path_buf(),
         base: Some(parent.to_string()),
         tip: None,
+        brought: Vec::new(),
         staged: false,
         scope: Vec::new(),
         // A commit judged against its parent, which is a history: the desk it
