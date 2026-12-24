@@ -25,8 +25,11 @@ use crate::core::registry::{self, parse_snapshot, Registry, Snapshot, SNAPSHOT_P
 use crate::core::rules;
 use crate::core::sarif::{self, Context, EXIT_CLEAN, EXIT_COULD_NOT_RUN, RULES_DOC};
 use crate::core::syntax::Mask;
+use crate::core::table;
 use crate::core::tree::{CommandListing, Tree, TreeFile};
-use crate::faces::{read_config, readable, Answer, Format};
+use crate::faces::law::read_config;
+use crate::faces::read::readable;
+use crate::faces::{Answer, Format};
 use crate::seams::{exec, fs, git, reader};
 
 /// How long weeder waits for a command whose help it was told to read. A help
@@ -399,7 +402,7 @@ fn refusal(answer: &exec::Output) -> String {
 
 fn write(findings: &[Finding], request: &Request, root: &Path) -> String {
     match request.format {
-        Format::Table => sarif::render_table(findings),
+        Format::Table => table::render(findings),
         Format::Sarif => {
             let mut context = Context::new(&request.version).with_catalogue(scan_catalogue());
             if fs::exists(&root.join(RULES_DOC)) {

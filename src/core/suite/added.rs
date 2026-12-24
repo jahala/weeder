@@ -16,8 +16,8 @@ use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
 use crate::core::read::TestUnit;
-use crate::core::rules::check::subject::{self, Reading};
-use crate::core::rules::check::vocab::Suite;
+use crate::core::suite::subject::{self, Reading};
+use crate::core::suite::vocab::Suite;
 
 /// One case the change added, and the assertions it makes.
 pub struct Added<'a> {

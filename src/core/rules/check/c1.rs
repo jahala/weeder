@@ -34,7 +34,8 @@ use crate::core::change::Change;
 use crate::core::classify::{classify_file, FileKind};
 use crate::core::finding::{Detection, Message, Region, Stamp};
 use crate::core::guard;
-use crate::core::rules::check::{release, Judgement};
+use crate::core::release;
+use crate::core::rules::check::Judgement;
 
 /// The files whose law lives in a section rather than in the whole file.
 const INSTRUCTIONS: &[&str] = &["AGENTS.md", "CLAUDE.md"];

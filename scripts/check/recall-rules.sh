@@ -3,7 +3,7 @@
 # catalogue, and a check rule with no planter or no reader fails the suite.
 #
 # The test that holds this sits beside the planters in
-# xtask/src/mutate/inject.rs, where it can see them, so it is a unit test of the
+# xtask/src/mutate/inject/mod.rs, where it can see them, so it is a unit test of the
 # xtask binary rather than a file under xtask/tests. This runs that one test by
 # name and refuses unless it ran and passed: a filter that matches nothing passes
 # with zero tests, and zero tests prove nothing.

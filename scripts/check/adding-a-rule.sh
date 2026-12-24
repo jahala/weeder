@@ -31,7 +31,7 @@ for place in \
   tests/rule_g1.rs \
   docs/rules.md \
   tests/config_levels.rs \
-  xtask/src/mutate/inject.rs \
+  xtask/src/mutate/inject/mod.rs \
   xtask/src/mutate/shape.rs; do
   if ! grep -qF "\`$place\`" "$doc"; then
     echo "$doc never cites $place, so the walk skips a place a rule is written" >&2

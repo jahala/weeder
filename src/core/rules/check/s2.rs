@@ -26,12 +26,11 @@
 //! action asks for a comment saying why: one on the line, or alone on the line
 //! above it, is that answer, and the line is left alone.
 
-use crate::core::change::Change;
+use crate::core::block;
 use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Message, Region, Stamp};
-use crate::core::rules::check::idiom;
-use crate::core::rules::check::vocab::mentions_failure;
 use crate::core::rules::check::Judgement;
+use crate::core::suite::vocab::mentions_failure;
 use crate::core::syntax::{words, Mask, Word};
 
 /// The name every language weeder reads gives a binding nobody will look at.
@@ -98,7 +97,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         if !change.after.is(FileKind::Prod) {
             continue;
         }
-        let lang = lang(change);
+        let lang = change.after.lang();
         let mask = change.after.mask();
         let table = handling(lang);
         for (line, _) in change.added() {
@@ -192,22 +191,22 @@ fn statement_start(mask: &Mask, line: u32) -> u32 {
 /// Whether the block opened at `after` on this line holds nothing that does
 /// anything, and says nothing about why.
 fn is_hollow(lang: Lang, mask: &Mask, line: u32, after: usize) -> bool {
-    let Some(span) = idiom::block(lang, mask, line, after) else {
+    let Some(span) = block::block(lang, mask, line, after) else {
         return false;
     };
-    if idiom::is_annotated(mask, span) {
+    if block::is_annotated(mask, span) {
         return false;
     }
     // A handler written on one line shares it with the block it handles, so a
     // braced body is read from the brace this handler opens.
     let body = match lang {
-        Lang::Python => idiom::body(lang, mask, span),
-        _ => idiom::braced_body_at(mask, line, after),
+        Lang::Python => block::body(lang, mask, span),
+        _ => block::braced_body_at(mask, line, after),
     };
     let Some(body) = body else {
         return false;
     };
-    idiom::does_nothing(&idiom::statements(&body))
+    block::does_nothing(&block::statements(&body))
 }
 
 /// Where a line tests a failure against the language's word for nothing, as the
@@ -287,14 +286,6 @@ fn discards_errors(mask: &Mask, line: u32, before: &str) -> bool {
 /// in characters, because that is what the mask holds.
 fn characters(code: &str, at: usize) -> usize {
     code[..at].chars().count()
-}
-
-fn lang(change: &Change) -> Lang {
-    change
-        .after
-        .classification
-        .as_ref()
-        .map_or(Lang::Other, |classification| classification.lang)
 }
 
 /// A swallowed failure, as it will be put to the reader.

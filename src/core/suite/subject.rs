@@ -22,10 +22,12 @@
 //! across several lines, or one this reading cannot take apart, has no subject,
 //! and nothing covers it.
 
+use crate::core::block;
 use crate::core::classify::Lang;
-use crate::core::rules::check::generated::assigned_at;
-use crate::core::rules::check::idiom;
-use crate::core::rules::check::vocab::{names, parts, slack, Sense};
+use crate::core::names::{names, parts};
+use crate::core::suite::cases::cursor::{closing, opening};
+use crate::core::suite::cases::tables::assigned_at;
+use crate::core::suite::vocab::{slack, Sense};
 use crate::core::syntax::{is_identifier, Mask};
 
 /// One assertion, as T2 follows it to the value it is about.
@@ -409,7 +411,7 @@ fn go(mask: &Mask, line: u32, floor: u32) -> Option<Shape> {
             .trim_start_matches("else")
             .trim_start()
             .starts_with("if ");
-        opens_if && idiom::block(Lang::Go, mask, *at, 0).is_some_and(|block| line <= block.last)
+        opens_if && block::block(Lang::Go, mask, *at, 0).is_some_and(|block| line <= block.last)
     })?;
     let view = View::of(mask, header);
     let code = &view.code;
@@ -677,14 +679,6 @@ fn columns(code: &[char], byte: usize) -> usize {
         bytes += character.len_utf8();
     }
     code.len()
-}
-
-fn opening(character: char) -> i32 {
-    i32::from(matches!(character, '(' | '[' | '{'))
-}
-
-fn closing(character: char) -> i32 {
-    i32::from(matches!(character, ')' | ']' | '}'))
 }
 
 #[cfg(test)]

@@ -21,10 +21,11 @@
 
 use crate::core::change::Side;
 use crate::core::finding::{Detection, Message, Region, Stamp};
+use crate::core::names::names;
 use crate::core::read::{Definition, DefinitionKind, TestUnit};
-use crate::core::rules::check::added::added_cases;
-use crate::core::rules::check::vocab::{names, Suite};
 use crate::core::rules::check::Judgement;
+use crate::core::suite::added::added_cases;
+use crate::core::suite::vocab::Suite;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     let helpers = &judged.config.test_assertions;

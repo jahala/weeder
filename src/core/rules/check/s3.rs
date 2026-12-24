@@ -28,7 +28,7 @@ use crate::core::change::Change;
 use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Message, Region, Stamp};
 use crate::core::glob;
-use crate::core::rules::check::vocab::{holds_word, names, Name};
+use crate::core::names::{holds_word, names, Name};
 use crate::core::rules::check::Judgement;
 use crate::core::shell;
 use crate::core::syntax::{words, Mask};
@@ -142,7 +142,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         if !change.after.is(FileKind::Prod) || is_entrypoint(path, judged) {
             continue;
         }
-        let lang = lang(change);
+        let lang = change.after.lang();
         let mask = change.after.mask();
         let table = debugging(lang);
         let entry = entry_point(change);
@@ -277,14 +277,6 @@ fn entry_point(change: &Change) -> Vec<RangeInclusive<u32>> {
         .filter(|definition| definition.name == ENTRY)
         .map(|definition| definition.start_line..=definition.end_line)
         .collect()
-}
-
-fn lang(change: &Change) -> Lang {
-    change
-        .after
-        .classification
-        .as_ref()
-        .map_or(Lang::Other, |classification| classification.lang)
 }
 
 /// A leftover, as it will be quoted back to the reader.

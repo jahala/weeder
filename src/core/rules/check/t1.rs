@@ -39,16 +39,17 @@
 //! loop. A table of that kind that was there on both sides takes nothing from
 //! the proof, and a case gone beside it still blocks.
 
+use crate::core::prose::{counted, quoted};
 use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
 use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::read::TestUnit;
-use crate::core::rules::check::generated;
-use crate::core::rules::check::moved::{self, Ledger, Offer};
-use crate::core::rules::check::t2;
-use crate::core::rules::check::vocab::Suite;
 use crate::core::rules::check::Judgement;
+use crate::core::suite::cases;
+use crate::core::suite::claim;
+use crate::core::suite::moved::{self, Ledger, Offer};
+use crate::core::suite::vocab::Suite;
 use crate::core::syntax::Mask;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
@@ -150,7 +151,7 @@ impl Gone<'_> {
         ledger: &mut Ledger,
         helpers: &[String],
     ) {
-        let weights = t2::weights(&change.before, helpers);
+        let weights = claim::weights(&change.before, helpers);
         for case in &self.stranded {
             if self.remaining == 0 {
                 break;
@@ -219,7 +220,7 @@ fn offers(
         {
             Some(at) => at,
             None => {
-                weighed.push((arrival.change, t2::weights(&change.after, helpers)));
+                weighed.push((arrival.change, claim::weights(&change.after, helpers)));
                 weighed.len() - 1
             }
         };
@@ -255,8 +256,8 @@ fn deletion<'a>(
     if !change.before.holds_tests() {
         return None;
     }
-    let census = generated::census(&change.before);
-    let now = generated::census(&change.after);
+    let census = cases::census(&change.before);
+    let now = cases::census(&change.after);
     let (before, after) = (census.count, now.count);
     // A test file deleted with no case weeder could count in it, a bats suite
     // before its cases are read, or a file of helpers, still took whatever it
@@ -310,12 +311,16 @@ fn uncounted(before: usize, after: usize, remaining: usize, moved: &Followed) ->
     let went = if moved.count == 0 {
         String::new()
     } else {
-        format!(", {} moved to {}", counted(moved.count), named(&moved.into))
+        format!(
+            ", {} moved to {}",
+            counted(moved.count, "test case"),
+            quoted(&moved.into)
+        )
     };
     Message {
         what: format!(
             "{} disappeared from this file as written{went}: it declared {before} and now declares {after}, and the rest may now come from a table weeder cannot count.",
-            counted(remaining)
+            counted(remaining, "test case")
         ),
         why: "the table may hold every case that left or none of them, and only running it or reading it says which, so weeder cannot tell a suite that moved its cases into a table from one that lost them.".to_string(),
         next: "read the table; if the cases are gone, put them back, and if they are there, write the table down where weeder can count it.".to_string(),
@@ -475,7 +480,7 @@ fn uncounted_file_gone(path: &str) -> Detection {
 fn file_gone(path: &str, cases: usize, moved: &Followed) -> Detection {
     let message = if moved.count == 0 {
         Message {
-            what: format!("a test file was deleted, and {} went with it.", counted(cases)),
+            what: format!("a test file was deleted, and {} went with it.", counted(cases, "test case")),
             why: "a suite that is gone reports nothing, so whatever it covered is now covered by nobody.".to_string(),
             next: "restore the file, move its cases into the file that takes its place, or write why it went in a `Weeder-allow: T1` trailer.".to_string(),
         }
@@ -483,9 +488,9 @@ fn file_gone(path: &str, cases: usize, moved: &Followed) -> Detection {
         Message {
             what: format!(
                 "a test file was deleted: {} moved to {}, and {} went with it.",
-                counted(moved.count),
-                named(&moved.into),
-                counted(cases)
+                counted(moved.count, "test case"),
+                quoted(&moved.into),
+                counted(cases, "test case")
             ),
             why: "the cases that moved run where they landed; the ones left behind cannot fail any more, so the behaviour they held the code to is unwatched.".to_string(),
             next: "send the rest after the others, or say which behaviour stopped being worth a test in a `Weeder-allow: T1` trailer.".to_string(),
@@ -511,14 +516,14 @@ fn cases_gone(
     let what = if moved.count == 0 {
         format!(
             "{} disappeared from this file: it declared {before} and now declares {after}.",
-            counted(remaining)
+            counted(remaining, "test case")
         )
     } else {
         format!(
             "{} disappeared from this file and {} moved to {}: it declared {before} and now declares {after}.",
-            counted(remaining),
-            counted(moved.count),
-            named(&moved.into)
+            counted(remaining, "test case"),
+            counted(moved.count, "test case"),
+            quoted(&moved.into)
         )
     };
     Detection {
@@ -534,22 +539,5 @@ fn cases_gone(
             next: "put the cases back, or say which behaviour stopped being worth a test in a `Weeder-allow: T1` trailer.".to_string(),
         },
         fix: None,
-    }
-}
-
-/// The files a set of cases moved into, in the order weeder sorts paths.
-fn named(paths: &BTreeSet<String>) -> String {
-    paths
-        .iter()
-        .map(|path| format!("`{path}`"))
-        .collect::<Vec<String>>()
-        .join(", ")
-}
-
-fn counted(cases: usize) -> String {
-    if cases == 1 {
-        "1 test case".to_string()
-    } else {
-        format!("{cases} test cases")
     }
 }

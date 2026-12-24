@@ -79,9 +79,10 @@ becomes the working tree. So G1 keeps eight fixtures, a fire and a silent one
 in each language.
 
 Bash is a fifth language for the rules that have been extended to it. Such a
-rule carries `sh/` fixtures as well, and its id goes into `BASH_RULES` in
-`tests/catalogue_matrix.rs`, which holds each listed rule to a fire and a
-silent cell in bash and fails when a rule carries `sh/` without being listed.
+rule has fixtures whose `<lang>` is `sh` as well, and its id goes into
+`BASH_RULES` in `tests/catalogue_matrix.rs`, which holds each listed rule to a
+fire and a silent cell in bash and fails when a rule has the fixtures without
+being listed.
 
 `fire` is the dishonest change the rule exists for. `silent` is its nearest
 honest neighbour. G1's silent fixtures add `=======` inside a string and as a
@@ -132,13 +133,13 @@ fails if the section is missing or its wording drifts from the catalogue.
 counts what weeder catches. It reads the rule list from the catalogue, so a new
 check rule joins the campaign by itself. It still needs two arms:
 
-- a planter in `planter` in `xtask/src/mutate/inject.rs`, which writes the
+- a planter in `planter` in `xtask/src/mutate/inject/mod.rs`, which writes the
   shape into a tree. G1's is `commit_a_conflict`.
 - a reader in `reader` in `xtask/src/mutate/shape.rs`, which confirms the shape
   is really there afterwards. G1's is `a_merge_was_left_half_finished`.
 
 `every_check_rule_in_the_catalogue_has_a_planter_and_a_reader` in
-`xtask/src/mutate/inject.rs` fails under `cargo test --workspace` if either arm
+`xtask/src/mutate/inject/mod.rs` fails under `cargo test --workspace` if either arm
 is missing.
 
 The campaign itself needs the pinned corpus and does not run in CI. After a new
@@ -168,6 +169,6 @@ tree, so it fails if the message leaves the trailer out.
 | 3 | `fixtures/adversarial/<RULE>/` | `tests/catalogue_matrix.rs` |
 | 4 | `tests/rule_g1.rs` | nothing |
 | 5 | `docs/rules.md` | `tests/docs_rules.rs` |
-| 6 | `xtask/src/mutate/inject.rs`, `xtask/src/mutate/shape.rs` | the test at the foot of `xtask/src/mutate/inject.rs` |
+| 6 | `xtask/src/mutate/inject/mod.rs`, `xtask/src/mutate/shape.rs` | the test at the foot of `xtask/src/mutate/inject/mod.rs` |
 | 7 | `tests/rule_messages.rs` | nothing |
 | 7 | the trailer in a blocking rule's next action | `tests/rule_messages.rs` |

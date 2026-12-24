@@ -18,10 +18,12 @@
 //! commit sit under, and weeder's own home and version. Without the address a
 //! place is written as code and links nowhere.
 
+use crate::core::backticks::closing;
 use crate::core::catalogue;
 use crate::core::finding::{Finding, Level};
+use crate::core::prose::counted;
 use crate::core::review::Approval;
-use crate::core::sarif::{counted, help_uri, parts, rank, sarif_level};
+use crate::core::sarif::{help_uri, parts, rank, sarif_level};
 use crate::core::suppress::{Suppression, SuppressionSource, MARKER as LINE_MARKER, TRAILER};
 
 /// The first line of every body: html a reader never sees, and the line the
@@ -445,26 +447,6 @@ fn paragraph(message: &str) -> String {
     }
     out.push_str(&text(&plain));
     lead(&out)
-}
-
-/// Where a run of exactly `width` backticks starts at or after `from`.
-fn closing(characters: &[char], from: usize, width: usize) -> Option<usize> {
-    let mut index = from;
-    while index < characters.len() {
-        if characters[index] != '`' {
-            index += 1;
-            continue;
-        }
-        let run = characters[index..]
-            .iter()
-            .take_while(|character| **character == '`')
-            .count();
-        if run == width {
-            return Some(index);
-        }
-        index += run;
-    }
-    None
 }
 
 /// Text markdown would otherwise read: emphasis, links, html, entities, a

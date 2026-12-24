@@ -23,8 +23,9 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::core::change::Run;
 use crate::core::finding::{Detection, Message, Region, Stamp};
-use crate::core::rules::check::vocab::{names, numbers, skeleton, slack, Name, Number, Sense};
+use crate::core::names::{names, Name};
 use crate::core::rules::check::Judgement;
+use crate::core::suite::vocab::{numbers, skeleton, slack, Number, Sense};
 use crate::core::syntax::Mask;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {

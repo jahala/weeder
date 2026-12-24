@@ -16,12 +16,12 @@
 //! else the tree holds, so it is put in front of the reviewer rather than used
 //! to stop the change.
 
+use crate::core::collection::{self, Hidden};
 use crate::core::finding::{Detection, Level, Message, Stamp};
-use crate::core::rules::check::collect::{self, Hidden};
 use crate::core::rules::check::Judgement;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
-    collect::one_per_test(&judged.collection.hidden)
+    collection::one_per_test(&judged.collection.hidden)
         .iter()
         .map(finding)
         .collect()

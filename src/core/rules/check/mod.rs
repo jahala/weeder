@@ -9,33 +9,27 @@ use std::collections::BTreeSet;
 
 use crate::core::catalogue;
 use crate::core::change::Change;
+use crate::core::collection;
 use crate::core::config::Config;
 use crate::core::finding::{Detection, Finding};
 use crate::core::hierarchy::Hierarchy;
 use crate::core::read::CallerSite;
 use crate::core::rules::report;
 
-pub mod added;
 pub mod c1;
 pub mod c2;
 pub mod c3;
 pub mod c4;
-pub mod collect;
 pub mod d1;
 pub mod d2;
 pub mod g1;
 pub mod g2;
 pub mod g3;
-pub mod generated;
-pub mod idiom;
 pub mod m1;
-pub mod moved;
-pub mod release;
 pub mod s1;
 pub mod s2;
 pub mod s3;
 pub mod s4;
-pub mod subject;
 pub mod t1;
 pub mod t10;
 pub mod t11;
@@ -48,7 +42,6 @@ pub mod t6;
 pub mod t7;
 pub mod t8;
 pub mod t9;
-pub mod vocab;
 pub mod x1;
 pub mod x2;
 
@@ -78,7 +71,7 @@ pub struct Judgement<'a> {
     /// they take out of the run, and the settings they wrote that weeder cannot
     /// read. The face reads the settings once, so the rule that judges them and
     /// the face that refuses a run it could not read see the same collection.
-    pub collection: &'a collect::Collection,
+    pub collection: &'a collection::Collection,
     /// The workflows the tree holds that the change left alone, read only where
     /// the change took something out of a workflow, so a check it took out of
     /// one can be looked for in the rest. Empty everywhere else.
