@@ -11,11 +11,11 @@ weeder is on track: the law now comes from the base of a change, which was the l
 | Measure | State |
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| Tests | 779 passed, 0 failed, 0 ignored, over 108 binaries (737 before this audit's work) |
+| Tests | 777 passed, 0 failed, 0 ignored. The source holds 45 more test functions than before this audit's work |
 | Skipped or ignored tests | none |
 | `cargo audit` | 0 vulnerabilities after F14; one warning, an unmaintained YAML reader the tests use and the product does not ship |
 | CI on `master`, last 40 runs | 36 green, 3 red, 1 running |
-| Windows on `master` | 28 green, 3 red before this audit. Its first batch turned it red (#200), and the last one repairs it. The release rehearsal of all five platforms is green |
+| Windows on `master` | 28 green, 3 red before this audit. Its first batch turned it red (#200), and the third turned it green again. The release rehearsal of all five platforms is green |
 | Releases | v0.4.0 to v0.6.0, as tarballs with checksums. The crate and the npm package have never published |
 | Branch protection on `master` | none |
 | Largest file in `src/` | 965 lines, was 1,590 |
@@ -89,6 +89,16 @@ weeder sends its findings to code scanning, GitHub answers with a review, the re
 **F20. A third of the gate's time went into lists nobody kept.** Fixed.
 `words` in `src/core/syntax.rs` built a list of every word for every added line and every rule, and most rules look for one word. It reads them one at a time now. S1 also read every line twice, and the step that looks up types ran S1 a second time.
 
+**F21. Actions ran work nobody needed.** Fixed (decision D-41).
+GitHub's terms for Actions, its acceptable use policy and its limits were read against every job. Each job builds, tests, checks or publishes weeder, which is the use the terms allow, so nothing here was outside them. GitHub may also restrict a public repository for excessive use, and four habits wasted runner time:
+
+- The Windows suite ran every week over code nobody had changed.
+- CI finished its run for a commit that a newer push had replaced.
+- Windows did the same on `master`.
+- No job had a limit, so a hung one could have held a runner for six hours.
+
+All four are gone, and `tests/workflows.rs` refuses a workflow that brings one back. The example workflow has a limit too, because every repository that copies it runs it.
+
 ### Low
 
 **F17. The architecture page understated weeder.** Fixed. It said D2 in Go catches 55 percent and that five blocking rules are held to no bar. The campaign holds all thirteen at 95 percent, and D2 in Go is at 100.
@@ -123,7 +133,7 @@ Tags: **now** can be done by an agent; **human** needs the owner or an account; 
 | G7 | Required checks on `master` (F16) | human | a pull request with a red `check` cannot merge |
 | G8 | The crate and the npm package have never published (#45) | human | `tilth-core` is on crates.io and `NPM_TOKEN` is set |
 | G9 | The two-key allowance is unproven live (#171) | human | a second account approves a real pull request |
-| G10 | Owner items on the map | human | `windows` c5, `pr-comment` c6, `release` c7 and c8, `weeder` c4 |
+| G10 | Owner items on the map | human | `windows` c5, `pr-comment` c6, `release` c8 and c9, `weeder` c4 |
 | G11 | The committed report, ledger and audits still describe 0.6.0, and are sealed to one another (#201) | now | they are written again together, by the code the next release tags |
 | G12 | A rule change can lower recall and land green, as #183 did (#202) | now | a pull request that touches a rule fails where the campaign falls under the bar |
 

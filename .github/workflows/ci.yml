@@ -8,12 +8,19 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the run for the commit it replaced. A
+# push to master is always judged to the end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # The self-check judges the whole repository against its root commit, so
       # the runner needs the history, not the one commit a shallow clone holds.
@@ -26,10 +33,10 @@ jobs:
       # judges what a suite did, so the suite has to be a real one. node, go and
       # the interpreter are pinned here rather than taken as whatever the image
       # happens to ship, so a cell that fails fails for weeder's reasons.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache: false
@@ -59,6 +66,7 @@ jobs:
   # prose. A push to master is always code, so the main line runs both.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.paths.outputs.code }}
     steps:
@@ -94,6 +102,7 @@ jobs:
     needs: changes
     if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.code != 'false')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       # The self-check judges the whole repository against its root commit, so
       # the runner needs the history, not the one commit a shallow clone holds.
@@ -108,10 +117,10 @@ jobs:
       # judges what a suite did, so the suite has to be a real one. node, go and
       # the interpreter are pinned here rather than taken as whatever the image
       # happens to ship, so a cell that fails fails for weeder's reasons.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache: false

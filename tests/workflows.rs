@@ -154,3 +154,64 @@ fn a_review_waits_for_the_run_it_finds_and_never_cancels_it() {
     }
     assert_eq!(held, 2, "weeder's own workflow and the one it hands out");
 }
+
+/// Each job of a workflow, by its name with the lines it holds.
+fn jobs(text: &str) -> Vec<(String, Vec<&str>)> {
+    let mut found: Vec<(String, Vec<&str>)> = Vec::new();
+    for line in text
+        .lines()
+        .skip_while(|line| *line != "jobs:")
+        .skip(1)
+        .filter(|line| !line.trim_start().starts_with('#'))
+    {
+        let named = line
+            .strip_prefix("  ")
+            .filter(|rest| !rest.starts_with(' '))
+            .and_then(|rest| rest.strip_suffix(':'));
+        match (named, found.last_mut()) {
+            (Some(name), _) => found.push((name.to_string(), Vec::new())),
+            (None, Some((_, held))) => held.push(line),
+            (None, None) => {}
+        }
+    }
+    found
+}
+
+/// GitHub runs these for nothing, and its terms ask for no more than the
+/// project needs: no run on a timer over code nobody changed, no run left going
+/// for a commit a newer push replaced, and no hung job left to burn the six
+/// hours GitHub would otherwise give it. The workflow weeder hands out is held
+/// to the same, because every repository that copies it runs it too.
+#[test]
+fn no_workflow_spends_a_runner_on_work_nobody_needs() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/ci/github.yml");
+    let mut held = 0;
+    for (name, text) in workflows()
+        .into_iter()
+        .filter(|(name, _)| name != "action.yml")
+        .chain([("examples/ci/github.yml".to_string(), read(&example))])
+    {
+        assert!(
+            !text.contains("\n  schedule:"),
+            "{name} runs on a timer, whether anything changed or not"
+        );
+        if text.contains("\n  pull_request:") {
+            assert!(
+                text.contains("\nconcurrency:\n") && text.contains("\n  cancel-in-progress: "),
+                "{name} finishes its run for a commit a newer push replaced"
+            );
+        }
+        for (job, lines) in jobs(&text) {
+            let minutes = lines
+                .iter()
+                .find_map(|line| line.strip_prefix("    timeout-minutes: "))
+                .and_then(|minutes| minutes.trim().parse::<u32>().ok());
+            assert!(
+                minutes.is_some_and(|minutes| minutes <= 60),
+                "{name}: the job `{job}` has no limit of an hour or less: {minutes:?}"
+            );
+            held += 1;
+        }
+    }
+    assert!(held >= 11, "every job is read, and {held} were");
+}

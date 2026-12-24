@@ -29,7 +29,7 @@
 
 - [x] (code) S2 reads a comment on a dropped failure's line, or alone on the line above it, as the reason its next action asks for, for a failure bound to `_` and a fallible call turned into a value, and still warns where no comment is near (#116) · tests/rule_s2.rs @c1d3c4a8e2b38c · by cli
 - [x] (code) S4 warns on an export a change adds to production code whose every reference outside its own file is in a test, in ts, py, rs and go, stays silent where production code calls it or it is an entry point, and the recall campaign plants and reads an S4 case per language (#103) · tests/rule_s4.rs @40bcd9f66109a5 · by cli
-- [x] (code) `release.yml` refuses to build a tagged commit whose newest `windows.yml` run is missing, unfinished or red, in the job every build waits on · scripts/check/windows-ci.sh @419af9a · by cli
+- [x] (code) `release.yml` refuses to build a tagged commit whose newest `windows.yml` run is missing, unfinished or red, in the job every build waits on · scripts/check/windows-ci.sh @67ac3eb95f9463 · by cli
 - [x] (code) no helper worktree under `.claude/worktrees/` outlives its merged branch: `scripts/worktrees-prune.sh` removes each one that is clean and whose HEAD origin/master holds, never one with work in it, one not landed, or one a running session holds, and the check fails while one is left (#133) · scripts/check/worktrees.sh @7fb48a4519df2f · by cli
 - [x] (code) a merged worktree locked by the session that runs the prune is named as that session's own with the flag that releases it, `--mine` removes it, and a lock another running session holds stays whatever is asked (#144) · tests/worktrees.rs @157e4629e0a3e2 · by cli
 
