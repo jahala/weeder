@@ -80,6 +80,19 @@ pub fn write(path: &Path, contents: &str) -> Result<(), FsError> {
     })
 }
 
+/// A file put in place of the one there, so that whoever reads it meanwhile
+/// finds the old contents or the new and never a part of either.
+pub fn replace(path: &Path, contents: &str) -> Result<(), FsError> {
+    let mut beside = path.as_os_str().to_owned();
+    beside.push(format!(".{}", std::process::id()));
+    let beside = Path::new(&beside);
+    write(beside, contents)?;
+    std::fs::rename(beside, path).map_err(|error| FsError {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    })
+}
+
 /// A directory and every parent it still needs.
 pub fn create_dir_all(path: &Path) -> Result<(), FsError> {
     std::fs::create_dir_all(path).map_err(|error| FsError {

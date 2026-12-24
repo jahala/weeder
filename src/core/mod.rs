@@ -27,6 +27,7 @@ pub mod release;
 pub mod review;
 pub mod rules;
 pub mod sarif;
+pub mod session;
 pub mod settings;
 pub mod shell;
 pub mod suite;

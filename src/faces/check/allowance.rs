@@ -57,7 +57,10 @@ pub(super) fn trailers(request: &Request, root: &Path) -> Result<Vec<Suppression
     }
     if let Some(base) = &request.base {
         let tip = request.tip.as_deref().unwrap_or("HEAD");
-        messages.extend(git::commit_messages(root, base, tip).map_err(|error| error.to_string())?);
+        messages.extend(
+            git::commit_messages(root, base, tip, &request.brought)
+                .map_err(|error| error.to_string())?,
+        );
     }
     Ok(messages
         .iter()

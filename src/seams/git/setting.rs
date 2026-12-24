@@ -35,6 +35,16 @@ pub fn common_dir(root: &Path) -> Result<PathBuf, GitError> {
     Ok(PathBuf::from(path.trim_end()))
 }
 
+/// A file kept in the git directory for this worktree alone, by git or by
+/// weeder: it is in no tree and no commit, and goes when the worktree does.
+pub fn own_file(directory: &Path, name: &str) -> Result<PathBuf, GitError> {
+    let path = run(
+        directory,
+        &["rev-parse", "--path-format=absolute", "--git-path", name],
+    )?;
+    Ok(PathBuf::from(path.trim_end()))
+}
+
 /// A setting in this repository's own configuration, or `None` where it carries
 /// none. The repository's file alone is read: a setting a person keeps in their
 /// global configuration is theirs, and weeder must not put it back as if it were

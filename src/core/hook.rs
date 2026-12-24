@@ -121,6 +121,11 @@ pub fn working_directory(event: &Value) -> Option<&str> {
     event.get("cwd").and_then(Value::as_str)
 }
 
+/// Which session the event belongs to, where the harness says.
+pub fn session(event: &Value) -> Option<&str> {
+    event.get("session_id").and_then(Value::as_str)
+}
+
 /// weeder's answer, in the shape the harness reads it in.
 pub fn answer(harness: Harness, refusal: Refusal, reason: &str) -> Value {
     match refusal {
@@ -174,6 +179,20 @@ pub fn stop_refused(table: &str) -> String {
     format!(
         "{table}weeder hook refused: the working tree carries a finding that blocks, and a turn that ends here ends over it. repair what the table names, then say the work is done.\n"
     )
+}
+
+/// The reason a turn that ends over commits of its own that block is refused.
+/// The tree is as clean as those commits left it, so the repair is another one.
+pub fn session_refused(table: &str) -> String {
+    format!(
+        "{table}weeder hook refused: a commit this session made carries a finding that blocks, and the tree is clean only because the finding is already in the history. repair what the table names in a new commit, or ask the person you work for to allow it with a Weeder-allow: trailer, then say the work is done.\n"
+    )
+}
+
+/// What weeder says where it could not write down that a session began. The
+/// turn goes on: the tree is judged either way, and the commits are not.
+pub fn unremembered(reason: &str) -> String {
+    format!("weeder hook could not note where this session began, so the commits it makes are not judged when its turn ends: {reason}")
 }
 
 /// The reason a run weeder could not finish is refused rather than waved through.

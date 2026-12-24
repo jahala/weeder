@@ -31,10 +31,10 @@ Every finding is CONFIRMED, by a test that failed first or a command that showed
 
 ### High: the gate said yes, or said nothing, where it should not
 
-**F1. A commit behind a launcher passed the harness hook.** Fixed, with one half open as #198.
+**F1. A commit behind a launcher passed the harness hook.** Fixed, the second half with #198.
 `src/core/hook.rs` looked for a program literally named `git`. `env git commit`, `command git commit` and `xargs git commit` over a red index all got exit 0. The last audit reported this as its F4, left it off the map, and nobody filed it.
 - Fixed: the launchers are read, in `src/core/shell.rs`.
-- Open: `Stop` still judges from `HEAD`, so a commit made by a script leaves a clean tree behind.
+- Fixed: `Stop` judges the commits the session made as well as the tree, so a commit made by a script no longer hides behind a clean one.
 
 **F2. `guard status` said "live" over a hook that judges nothing.** Fixed.
 `src/faces/guard/install.rs` took weeder's marker comment as proof. With `exit 0` written above the call, the report still ended "weeder guard is live". It now compares the file with what weeder would write, using the comparison C1 already had.
@@ -130,7 +130,7 @@ Tags: **now** can be done by an agent; **human** needs the owner or an account; 
 
 | # | Gap | Tag | Done when |
 |---|---|---|---|
-| G1 | `Stop` judges from the session's start (F1, #198) | now | a commit made through a script, then `Stop`, exits 2; a session that only pulled exits 0 |
+| G1 | `Stop` judges from the session's start (F1, #198) | done | a commit made through a script, then `Stop`, exits 2; a session that only pulled exits 0 |
 | G2 | An assertion loosened in place passes (#173) | now | T6 reads any assertion made weaker on the same subject, in four languages |
 | G3 | Suppression directives (#174) and a harness rewritten to pass (#177) are read by no rule | now | each has a fire and a silent fixture per language |
 | G4 | The corpus is mostly the garden's own code (#178), and no outside set checks precision (#179) or recall (#180) | now | the wider corpus is pinned and measured before any rule is tuned on it |

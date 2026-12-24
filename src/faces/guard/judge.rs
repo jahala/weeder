@@ -321,6 +321,7 @@ fn judgement(
         staged: base.is_none(),
         base,
         tip,
+        brought: Vec::new(),
         scope: Vec::new(),
         // A commit carries the index and a push carries commits, so neither
         // hook has a working tree to take an unstaged file from.
