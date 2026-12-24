@@ -30,6 +30,14 @@
 //! sentence a reader can disprove in one click costs more than the finding is
 //! worth.
 //!
+//! A case can also leave because what it held is gone. A function taken out of
+//! the product takes its cases with it, and there is nothing left for them to
+//! hold, so a case that checked nothing but names the change retired is let go
+//! and said in a note, the way T2 lets a claim go; [`retired`] says what has to
+//! be true for that. A case lost beside it is still a case gone.
+//!
+//! [`retired`]: crate::core::suite::retired
+//!
 //! Where the cases now come from a table whose entries the file does not write
 //! down, a table another module exports or a function returns, the table may
 //! run every case that left or none of them. A change that puts its cases
@@ -49,6 +57,7 @@ use crate::core::rules::check::Judgement;
 use crate::core::suite::cases;
 use crate::core::suite::claim;
 use crate::core::suite::moved::{self, Ledger, Offer};
+use crate::core::suite::retired::Retired;
 use crate::core::suite::vocab::Suite;
 use crate::core::syntax::Mask;
 
@@ -71,6 +80,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     // leave none stranded.
     let helpers = &judged.config.test_assertions;
     let mut trail: Option<(BTreeSet<String>, Ledger)> = None;
+    let mut retired: Option<Retired> = None;
     let mut found = Vec::new();
     for (change, loss) in changes.iter().zip(losses) {
         let mut gone = match loss {
@@ -89,8 +99,15 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
             });
             gone.follow_calls(change, rehomed, ledger, helpers);
         }
+        if gone.remaining > 0 && !gone.stranded.is_empty() {
+            let retired =
+                retired.get_or_insert_with(|| Retired::of(changes).gone_from(judged.elsewhere));
+            gone.let_go(change, retired, helpers);
+        }
         if gone.remaining > 0 {
             found.push(gone.finding(change));
+        } else if gone.retired.count > 0 {
+            found.push(gone.farewell(change));
         }
     }
     found
@@ -135,6 +152,10 @@ struct Gone<'a> {
     moved: Followed,
     /// The cases that left and that nothing followed by name or body.
     stranded: Vec<Case>,
+    /// The cases that left with what they checked, and the names of it.
+    retired: Followed,
+    /// How many cases each declaration of the file ran as before the change.
+    declared: Vec<(u32, usize)>,
     /// Whether the file opens a table weeder cannot count that it did not
     /// open before.
     opened: bool,
@@ -163,6 +184,50 @@ impl Gone<'_> {
                 self.moved.count += 1;
                 self.moved.into.extend(paid.from);
             }
+        }
+    }
+
+    /// Sets aside each stranded case that checked nothing but what the change
+    /// took out of production, for as many cases as it ran as. One that checks
+    /// anything else as well, or nothing at all, is still gone.
+    fn let_go(&mut self, change: &Change, retired: &Retired, helpers: &[String]) {
+        let made = claim::claims(&change.before, helpers).made;
+        for case in &self.stranded {
+            let about: Option<Vec<String>> = made
+                .iter()
+                .filter(|claim| (case.unit.start_line..=case.unit.end_line).contains(&claim.at))
+                .map(|claim| retired.held_by(claim))
+                .collect();
+            let Some(names) = about.filter(|names| !names.is_empty()) else {
+                continue;
+            };
+            let ran = self
+                .declared
+                .iter()
+                .find(|(line, _)| *line == case.unit.start_line)
+                .map_or(1, |(_, times)| *times);
+            self.remaining = self.remaining.saturating_sub(ran);
+            self.retired.count = self.retired.count.saturating_add(ran);
+            self.retired.into.extend(names);
+        }
+    }
+
+    /// The note for a file whose lost cases all left with what they checked.
+    fn farewell(&self, change: &Change) -> Detection {
+        Detection {
+            stamp: Stamp::Override(Level::Note),
+            message: Message {
+                what: format!(
+                    "{} went out of this file with {}, which the same change took out of production: it declared {} and now declares {}.",
+                    counted(self.retired.count, "test case"),
+                    quoted(&self.retired.into),
+                    self.before,
+                    self.after
+                ),
+                why: "a case that only checked what no longer exists has nothing left to hold, so what shrank is the product and its suite together.".to_string(),
+                next: "read the removal: if the behaviour lives on under another name, test it again there.".to_string(),
+            },
+            ..self.finding(change)
         }
     }
 
@@ -282,6 +347,11 @@ fn deletion<'a>(
             remaining,
             moved,
             stranded,
+            retired: Followed {
+                count: 0,
+                into: BTreeSet::new(),
+            },
+            declared: census.declared,
             opened: !opened_since(&now.uncounted, &census.uncounted).is_empty(),
         })
     })

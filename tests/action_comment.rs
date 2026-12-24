@@ -1013,6 +1013,50 @@ fn an_older_commit_a_reader_a_bot_a_withdrawn_approval_and_another_head_all_leav
     assert_eq!(judged(&repo, "markdown", Some(&commented)).code, 0);
 }
 
+/// One person and their agents (#209). The agents open the pull request from an
+/// account that can only read, and whatever that account writes or approves
+/// lets no guarded change through; the person's own approval does.
+#[test]
+fn where_one_person_works_with_agents_only_that_person_lets_a_guarded_change_through() {
+    let agent = "permission-read.json";
+    let person = "permission-admin.json";
+    let guarded = |message: &str| {
+        let repo = Repo::init();
+        repo.write("garden.lock", "weeder 0.6.0\n");
+        repo.commit("pin the garden");
+        repo.git(&["switch", "--quiet", "-c", "feature"]);
+        repo.write("garden.lock", "weeder 0.6.1\n");
+        repo.commit(message);
+        repo
+    };
+
+    let bare = guarded("Move the pin");
+    let head = bare.head();
+    let approved = reviews(&head, &[review(2, "APPROVED", &head, person)], &[person]);
+    assert_eq!(
+        judged(&bare, "sarif", Some(&approved)).code,
+        2,
+        "with no allowance written there is nothing to approve"
+    );
+
+    let asked = guarded("Move the pin\n\nWeeder-allow: C1 the new release was tried on a draft\n");
+    let head = asked.head();
+    let its_own = review(2, "APPROVED", &head, agent);
+    let attempt = reviews(&head, std::slice::from_ref(&its_own), &[agent]);
+    assert_eq!(
+        judged(&asked, "sarif", Some(&attempt)).code,
+        2,
+        "the agent's account approves nothing"
+    );
+    let allowed = reviews(
+        &head,
+        &[its_own, review(3, "APPROVED", &head, person)],
+        &[agent, person],
+    );
+    let run = judged(&asked, "sarif", Some(&allowed));
+    assert_eq!(run.code, 0, "the person's approval does: {}", run.output());
+}
+
 #[test]
 fn a_trailer_with_no_reason_and_an_inline_marker_stay_blocking_under_an_approval() {
     let admin = "permission-admin.json";

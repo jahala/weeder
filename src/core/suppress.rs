@@ -208,11 +208,21 @@ fn writes_an_allowance(rest: &str) -> bool {
     }
     // A rule id runs to the colon that opens its reason, or to the end of what
     // the line says. A quote, a bracket or a backslash against it is a line
-    // writing about the marker rather than with it.
+    // writing about the marker rather than with it, and so is a word no rule
+    // could be called with no colon after it: the sentence just goes on.
     match named[rule..].chars().next() {
-        None | Some(':') => true,
-        Some(character) => character.is_whitespace(),
+        Some(':') => true,
+        None => reads_as_a_rule(&named[..rule]),
+        Some(character) => character.is_whitespace() && reads_as_a_rule(&named[..rule]),
     }
+}
+
+/// Whether a word is shaped the way a rule's id is: letters, then a number.
+fn reads_as_a_rule(word: &str) -> bool {
+    let number = word.trim_start_matches(|character: char| character.is_ascii_alphabetic());
+    number.len() < word.len()
+        && !number.is_empty()
+        && number.chars().all(|character| character.is_ascii_digit())
 }
 
 fn parse_inline_marker(marker: &str) -> Result<(String, String), String> {

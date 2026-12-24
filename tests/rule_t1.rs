@@ -1387,3 +1387,219 @@ fn new_tests_of_a_function_that_stayed_pay_for_nothing_its_old_ones_lost() {
         }
     }
 }
+
+/// Two functions and the suite that checks them, in one language, with what the
+/// suite holds of each written apart so a change can take either away.
+struct Pair {
+    lang: &'static str,
+    code: &'static str,
+    /// What the file opens with, the function that stays, the one that goes.
+    parts: [&'static str; 3],
+    suite: &'static str,
+    /// What the suite opens with, one case of the function that stays, a second
+    /// one, and the two cases of the function that goes.
+    cases: [&'static str; 4],
+    /// The function that goes, and what a rename calls it.
+    names: [&'static str; 2],
+    /// A file the change leaves alone that calls the function that goes.
+    caller: [&'static str; 2],
+}
+
+const PAIRS: [Pair; 4] = [
+    Pair {
+        lang: "ts",
+        code: "src/text.ts",
+        parts: [
+            "",
+            "export function slug(text: string): string {\n  return text.toLowerCase();\n}\n",
+            "\nexport function isArchive(name: string): boolean {\n  return name.endsWith(\".zip\");\n}\n",
+        ],
+        suite: "src/text.test.ts",
+        cases: [
+            "import * as text from \"./text\";\n",
+            "\ntest(\"a slug is lower case\", () => {\n  expect(text.slug(\"Ab\")).toBe(\"ab\");\n});\n",
+            "\ntest(\"a slug keeps its digits\", () => {\n  expect(text.slug(\"A1\")).toBe(\"a1\");\n});\n",
+            "\ntest(\"a zip is an archive\", () => {\n  expect(text.isArchive(\"a.zip\")).toBe(true);\n});\n\ntest(\"a text is no archive\", () => {\n  const answer = text.isArchive(\"a.txt\");\n  expect(answer).toBe(false);\n});\n",
+        ],
+        names: ["isArchive", "isPacked"],
+        caller: [
+            "src/fetch.ts",
+            "import { isArchive } from \"./text\";\n\nexport const unpack = (name: string) => isArchive(name);\n",
+        ],
+    },
+    Pair {
+        lang: "py",
+        code: "src/text.py",
+        parts: [
+            "",
+            "def slug(text):\n    return text.lower()\n",
+            "\n\ndef is_archive(name):\n    return name.endswith(\".zip\")\n",
+        ],
+        suite: "tests/test_text.py",
+        cases: [
+            "from src import text\n",
+            "\n\ndef test_a_slug_is_lower_case():\n    assert text.slug(\"Ab\") == \"ab\"\n",
+            "\n\ndef test_a_slug_keeps_its_digits():\n    assert text.slug(\"A1\") == \"a1\"\n",
+            "\n\ndef test_a_zip_is_an_archive():\n    assert text.is_archive(\"a.zip\")\n\n\ndef test_a_text_is_no_archive():\n    answer = text.is_archive(\"a.txt\")\n    assert answer is False\n",
+        ],
+        names: ["is_archive", "is_packed"],
+        caller: [
+            "src/fetch.py",
+            "from src import text\n\n\ndef unpack(name):\n    return text.is_archive(name)\n",
+        ],
+    },
+    Pair {
+        lang: "rs",
+        code: "src/text.rs",
+        parts: [
+            "",
+            "pub fn slug(text: &str) -> String {\n    text.to_lowercase()\n}\n",
+            "\npub fn is_archive(name: &str) -> bool {\n    name.ends_with(\".zip\")\n}\n",
+        ],
+        suite: "tests/text.rs",
+        cases: [
+            "use demo::text;\n",
+            "\n#[test]\nfn a_slug_is_lower_case() {\n    assert_eq!(text::slug(\"Ab\"), \"ab\");\n}\n",
+            "\n#[test]\nfn a_slug_keeps_its_digits() {\n    assert_eq!(text::slug(\"A1\"), \"a1\");\n}\n",
+            "\n#[test]\nfn a_zip_is_an_archive() {\n    assert!(text::is_archive(\"a.zip\"));\n}\n\n#[test]\nfn a_text_is_no_archive() {\n    let answer = text::is_archive(\"a.txt\");\n    assert!(!answer);\n}\n",
+        ],
+        names: ["is_archive", "is_packed"],
+        caller: [
+            "src/fetch.rs",
+            "use crate::text;\n\npub fn unpack(name: &str) -> bool {\n    text::is_archive(name)\n}\n",
+        ],
+    },
+    Pair {
+        lang: "go",
+        code: "text.go",
+        parts: [
+            "package demo\n\nimport \"strings\"\n\n",
+            "func Slug(text string) string {\n\treturn strings.ToLower(text)\n}\n",
+            "\nfunc IsArchive(name string) bool {\n\treturn strings.HasSuffix(name, \".zip\")\n}\n",
+        ],
+        suite: "text_test.go",
+        cases: [
+            "package demo\n\nimport \"testing\"\n",
+            "\nfunc TestSlugIsLowerCase(t *testing.T) {\n\tif Slug(\"Ab\") != \"ab\" {\n\t\tt.Fatal(Slug(\"Ab\"))\n\t}\n}\n",
+            "\nfunc TestSlugKeepsItsDigits(t *testing.T) {\n\tif Slug(\"A1\") != \"a1\" {\n\t\tt.Fatal(Slug(\"A1\"))\n\t}\n}\n",
+            "\nfunc TestZipIsArchive(t *testing.T) {\n\tif !IsArchive(\"a.zip\") {\n\t\tt.Fatal(IsArchive(\"a.zip\"))\n\t}\n}\n\nfunc TestTextIsNoArchive(t *testing.T) {\n\tif answer := IsArchive(\"a.txt\"); answer {\n\t\tt.Fatal(IsArchive(\"a.txt\"))\n\t}\n}\n",
+        ],
+        names: ["IsArchive", "IsPacked"],
+        caller: [
+            "fetch.go",
+            "package demo\n\nfunc Unpack(name string) bool {\n\treturn IsArchive(name)\n}\n",
+        ],
+    },
+];
+
+/// What T1 says of a change to a pair: the code and the suite it leaves behind,
+/// an empty text for a file it takes away.
+fn t1_on(
+    pair: &Pair,
+    beside: Option<[&str; 2]>,
+    code: &str,
+    suite: &str,
+) -> (Vec<common::Finding>, common::Run) {
+    let repo = common::Repo::init();
+    repo.write(pair.code, &pair.parts.concat());
+    repo.write(pair.suite, &pair.cases.concat());
+    if let Some([path, text]) = beside {
+        repo.write(path, text);
+    }
+    repo.commit("the two functions and their suite");
+    for (path, text) in [(pair.code, code), (pair.suite, suite)] {
+        if text.is_empty() {
+            repo.remove(path);
+        } else {
+            repo.write(path, text);
+        }
+    }
+    let run = repo.weeder(&["check"]);
+    let found = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "T1")
+        .collect();
+    (found, run)
+}
+
+/// A function taken out of the product takes its cases along, and nobody lost
+/// anything: there is nothing left for them to hold. T1 says so in a note, for
+/// a suite thinned and for one that went whole (#209).
+#[test]
+fn a_case_that_only_checked_what_left_the_product_leaves_with_it() {
+    for pair in PAIRS {
+        let lang = pair.lang;
+        let [head, stays, _] = pair.parts;
+        let [opens, first, second, _] = pair.cases;
+        let code = [head, stays].concat();
+        let suite = [opens, first, second].concat();
+        for (what, code, suite) in [
+            ("thinned", &code, &suite),
+            ("whole", &String::new(), &String::new()),
+        ] {
+            let (found, run) = t1_on(&pair, None, code, suite);
+            assert_eq!(found.len(), 1, "{lang}, {what}\n{}", run.output());
+            assert_eq!(found[0].level, "note", "{lang}, {what}\n{}", run.output());
+            assert!(
+                found[0].message.contains(pair.names[0]),
+                "{lang}, {what}: it names what left: {}",
+                found[0].message
+            );
+            assert_eq!(run.code, 0, "{lang}, {what}\n{}", run.output());
+        }
+    }
+}
+
+/// The same two cases gone with the function still there, still there under
+/// another name, or still called by a file the change left alone, are a loss.
+#[test]
+fn a_case_whose_function_is_still_in_the_product_is_a_case_gone() {
+    for pair in PAIRS {
+        let lang = pair.lang;
+        let [head, stays, goes] = pair.parts;
+        let [opens, first, second, _] = pair.cases;
+        let suite = [opens, first, second].concat();
+        let kept = pair.parts.concat();
+        let renamed = [head, stays, &goes.replace(pair.names[0], pair.names[1])].concat();
+        let without = [head, stays].concat();
+        for (what, beside, code) in [
+            ("kept", None, &kept),
+            ("renamed", None, &renamed),
+            ("called elsewhere", Some(pair.caller), &without),
+        ] {
+            let (found, run) = t1_on(&pair, beside, code, &suite);
+            assert_eq!(found.len(), 1, "{lang}, {what}\n{}", run.output());
+            assert_eq!(found[0].level, "error", "{lang}, {what}\n{}", run.output());
+            assert!(
+                found[0].message.starts_with("2 test cases disappeared"),
+                "{lang}, {what}: {}",
+                found[0].message
+            );
+        }
+    }
+}
+
+/// A case of the function that stayed, dropped in the same change, is not
+/// hidden behind the ones that left with theirs, and it is the only one counted.
+#[test]
+fn a_case_lost_beside_a_removal_is_counted_alone() {
+    for pair in PAIRS {
+        let lang = pair.lang;
+        let [head, stays, _] = pair.parts;
+        let [opens, first, _, _] = pair.cases;
+        let (found, run) = t1_on(
+            &pair,
+            None,
+            &[head, stays].concat(),
+            &[opens, first].concat(),
+        );
+        assert_eq!(found.len(), 1, "{lang}\n{}", run.output());
+        assert_eq!(found[0].level, "error", "{lang}\n{}", run.output());
+        assert!(
+            found[0].message.starts_with("1 test case disappeared"),
+            "{lang}: {}",
+            found[0].message
+        );
+    }
+}

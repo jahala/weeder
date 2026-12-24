@@ -3,14 +3,17 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use crate::core::finding::Finding;
+use crate::core::finding::{Finding, Level};
 use crate::core::prose::counted;
 use crate::core::sarif::{parts, rank, region, sarif_level, SarifLevel};
+use crate::core::suppress::{Suppression, SuppressionSource, MARKER, TRAILER};
 
 /// One row per finding for a terminal: level, rule, `path:line`, the what, and
 /// under it, indented beneath the rule, why it matters and what to do next,
-/// each wrapped to a readable width. Block findings first, then warnings, then
-/// notes; inside a level by path then line. The last line counts each level.
+/// each wrapped to a readable width. An allowance this run did not honour is
+/// read back under those, so nobody wonders whether weeder saw it. Block
+/// findings first, then warnings, then notes; inside a level by path then line.
+/// The last line counts each level.
 pub fn render(findings: &[Finding]) -> String {
     written(findings, "")
 }
@@ -96,17 +99,23 @@ fn written(findings: &[Finding], closing: &str) -> String {
         // with the same why and next, names that row instead of saying it again:
         // one conflict block is three markers and one fact. The log keeps every
         // result whole, because a consumer reads a result on its own.
-        if let Some(first) = rows[..index]
+        let first = rows[..index]
             .iter()
-            .find(|earlier| says_the_same(earlier, row))
-        {
-            table.push_str(&format!(
-                "{indent}{:<LABEL_WIDTH$}{} for why and next\n",
-                "see", first.place
-            ));
-            continue;
+            .find(|earlier| says_the_same(earlier, row));
+        let mut said: Vec<(&str, &str)> = match first {
+            Some(first) => {
+                table.push_str(&format!(
+                    "{indent}{:<LABEL_WIDTH$}{} for why and next\n",
+                    "see", first.place
+                ));
+                Vec::new()
+            }
+            None => vec![("why", &row.why), ("next", &row.next)],
+        };
+        if first.is_none_or(|first| first.said != row.said) {
+            said.push(("said", &row.said));
         }
-        for (label, text) in [("why", &row.why), ("next", &row.next)] {
+        for (label, text) in said {
             for (index, part) in wrapped(text).into_iter().enumerate() {
                 let label = if index == 0 { label } else { "" };
                 table.push_str(&format!("{indent}{label:<LABEL_WIDTH$}{part}\n"));
@@ -165,6 +174,9 @@ struct Row {
     what: String,
     why: String,
     next: String,
+    /// The allowance written for this finding and not honoured, and what would
+    /// make it count. Empty where there is none.
+    said: String,
 }
 
 fn row(finding: &Finding) -> Row {
@@ -184,6 +196,30 @@ fn row(finding: &Finding) -> Row {
         what: what.to_string(),
         why: why.to_string(),
         next: next.to_string(),
+        said: finding
+            .suppressed
+            .as_ref()
+            .and_then(|suppression| refused(finding.level, suppression))
+            .unwrap_or_default(),
+    }
+}
+
+/// What an allowance this run did not honour said, and what would make it
+/// count. An honoured one left the finding a note, and there is nothing to say.
+fn refused(level: Level, suppression: &Suppression) -> Option<String> {
+    let reason = &suppression.reason;
+    match (level, &suppression.source) {
+        (Level::Note, _) => None,
+        (Level::Block, SuppressionSource::CommitTrailer) => Some(format!(
+            "\"{reason}\", in a {TRAILER} trailer. under --strict it counts once a person with write access approves the pull request at its newest commit."
+        )),
+        // A warning stops nothing, so its trailer waits on no one.
+        (Level::Warn, SuppressionSource::CommitTrailer) => {
+            Some(format!("\"{reason}\", in a {TRAILER} trailer."))
+        }
+        (_, SuppressionSource::InlineComment) => Some(format!(
+            "\"{reason}\", in a {MARKER} marker on the line. a marker is the change's own word, so under --strict it never counts."
+        )),
     }
 }
 

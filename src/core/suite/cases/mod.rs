@@ -75,6 +75,8 @@ pub struct Census {
     /// and its spacing, in the order the file opens them. A case under one of
     /// them counts once, which is the least it can run.
     pub uncounted: Vec<String>,
+    /// How many cases each declaration runs as, by the line it opens on.
+    pub declared: Vec<(u32, usize)>,
 }
 
 /// How many cases a file holds, and which of the tables generating them
@@ -93,6 +95,11 @@ pub fn census(side: &Side) -> Census {
             subtests(mask, &suite, &around.loops, case)
                 .unwrap_or_else(|| around.stands_for(mask, case.start_line))
         })
+        .collect();
+    let each = declared
+        .iter()
+        .zip(&tallies)
+        .map(|(case, tally)| (case.start_line, tally.times))
         .collect();
     tallies.extend(
         unseen(lang, mask, &declared)
@@ -114,6 +121,7 @@ pub fn census(side: &Side) -> Census {
             .into_iter()
             .map(|line| as_written(mask, line))
             .collect(),
+        declared: each,
     }
 }
 
