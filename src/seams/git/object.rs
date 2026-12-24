@@ -4,7 +4,7 @@
 //! index holds, and one `cat-file --batch` hands the objects over.
 
 use crate::seams::fs;
-use crate::seams::git::diff::{head_or_empty_tree, resolve_base};
+use crate::seams::git::diff::resolve_base;
 use crate::seams::git::history::EMPTY_TREE;
 use crate::seams::git::run::{attempt_writing, run_lossy, GitError};
 use std::collections::HashMap;
@@ -81,11 +81,7 @@ pub fn files_at_ref(
 /// tree: this is how weeder reads the law a range is judged under, and a law
 /// read as absent because git could not answer is a law quietly switched off.
 pub fn file_at_base(root: &Path, base: &str, path: &str) -> Result<Option<Blob>, GitError> {
-    let commit = if base == "HEAD" {
-        head_or_empty_tree(root)?
-    } else {
-        resolve_base(root, base)?
-    };
+    let commit = resolve_base(root, base)?;
     if commit == EMPTY_TREE {
         return Ok(None);
     }
@@ -195,7 +191,7 @@ fn batch(root: &Path, objects: &[&str]) -> Result<Vec<Option<Blob>>, GitError> {
     }
     let mut asked = objects.join("\n");
     asked.push('\n');
-    let attempt = attempt_writing(root, &["cat-file", "--batch"], asked.into_bytes())?;
+    let attempt = attempt_writing(root, &["cat-file", "--batch"], None, asked.into_bytes())?;
     if attempt.code != 0 {
         return Err(attempt.refusal(&["cat-file", "--batch"]));
     }

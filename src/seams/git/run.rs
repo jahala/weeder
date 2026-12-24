@@ -54,8 +54,7 @@ pub(super) fn run_lossy_with(
     settings: &[&str],
     arguments: &[&str],
 ) -> Result<String, GitError> {
-    let words: Vec<&OsStr> = arguments.iter().map(|word| OsStr::new(*word)).collect();
-    let attempt = attempt_os(directory, settings, &words)?;
+    let attempt = attempt_with(directory, settings, arguments)?;
     if attempt.code == 0 {
         Ok(String::from_utf8_lossy(&attempt.stdout).into_owned())
     } else {
@@ -112,17 +111,28 @@ impl Attempt {
 /// that would change what weeder reads is named on the command line instead:
 /// `core.quotepath` for every call, and the shape of a diff in `diff`.
 pub(super) fn attempt(directory: &Path, arguments: &[&str]) -> Result<Attempt, GitError> {
+    attempt_with(directory, &[], arguments)
+}
+
+/// The same, with settings of weeder's own in front of the command.
+pub(super) fn attempt_with(
+    directory: &Path,
+    settings: &[&str],
+    arguments: &[&str],
+) -> Result<Attempt, GitError> {
     let arguments: Vec<&OsStr> = arguments.iter().map(|word| OsStr::new(*word)).collect();
-    attempt_os(directory, &[], &arguments)
+    attempt_os(directory, settings, &arguments)
 }
 
 /// One git invocation with a list written to it. A child that answers with more
 /// than a pipe holds would fill it and stop while weeder was still writing, and
 /// weeder would stop waiting for a reader that is itself waiting, so the writing
-/// goes out on a thread of its own and the reading happens here.
+/// goes out on a thread of its own and the reading happens here. A caller with
+/// an index of its own names it, and git leaves the repository's alone.
 pub(super) fn attempt_writing(
     directory: &Path,
     arguments: &[&str],
+    index: Option<&Path>,
     input: Vec<u8>,
 ) -> Result<Attempt, GitError> {
     let unavailable = |error: std::io::Error| GitError::Unavailable {
@@ -133,6 +143,7 @@ pub(super) fn attempt_writing(
         .arg(directory.as_os_str())
         .args(["-c", "core.quotepath=false"])
         .args(arguments)
+        .envs(index.map(|index| ("GIT_INDEX_FILE", index)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

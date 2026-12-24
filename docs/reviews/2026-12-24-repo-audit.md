@@ -11,7 +11,7 @@ weeder is on track: the law now comes from the base of a change, which was the l
 | Measure | State |
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| Tests | 777 passed, 0 failed, 0 ignored. The source holds 45 more test functions than before this audit's work |
+| Tests | 793 passed, 0 failed, 0 ignored. The source holds 67 more test functions than before this audit's work |
 | Skipped or ignored tests | none |
 | `cargo audit` | 0 vulnerabilities after F14; one warning, an unmaintained YAML reader the tests use and the product does not ship |
 | CI on `master`, last 40 runs | 36 green, 3 red, 1 running |
@@ -20,7 +20,7 @@ weeder is on track: the law now comes from the base of a change, which was the l
 | Branch protection on `master` | none |
 | Largest file in `src/` | 965 lines, was 1,590 |
 | Rules that import another rule | 0, was 18 files |
-| Calibration | 635 commits judged, 26 blocked (27 for 0.6.0): 6 true, 19 acceptable, 1 false, which is 0.16 percent. Warnings fell from 190 to 170 |
+| Calibration | 635 commits judged, 26 blocked (27 for 0.6.0): 6 true, 19 acceptable, 1 false, which is 0.16 percent. Warnings fell from 190 to 168 |
 | Recall | 3767 of 3788 planted cheats caught, against 3766 of 3787 for 0.6.0 in the same campaign, and every blocking rule is at 95 percent or more in all four languages |
 | Latency | the worst case costs 660 ms of processor time, against 957 ms for 0.6.0 on the same machine (F20) |
 | Open issues | 14 closed by the rule fixes and 7 by the first batch; 19 stay open, each in the gap register or the decisions below |
@@ -48,6 +48,9 @@ Every finding is CONFIRMED, by a test that failed first or a command that showed
 **F5. T9 took `expect(true).toBe(true)` for an assertion.** Fixed (#175).
 A new `src/core/suite/constant.rs` says which claims cannot fail, and errs towards believing a claim it cannot read whole.
 
+**F22. A merge was judged for what the other branch did, and not for what it lost.** Fixed (#204, decision D-42).
+The commit hook compared a merge with the branch's own tip. Every test `master` had removed read as removed again, so the merge needed a blanket allowance, and a test that `master` had added and the merge dropped was never mentioned. weeder now compares it with the merge git makes of the same parents. Over 376 real merges that had conflicts, blocks fell from 74 to 4: one is two tests that a merge had really dropped, one a guardrail file it wrote by hand, and two are wrong.
+
 ### High: structure
 
 **F6. Eighteen rules imported another rule.** Fixed, decision D-37.
@@ -71,6 +74,9 @@ A false block teaches people to write allowances, so each of these costs more th
 - M1 on a function called `double_of`, and on a `GitRunner` taken for a `Runner` (#98, #147).
 
 **F11. A Rust file that says `#[test]` in a comment counted as a test file.** Fixed. weeder reported its own `generated.rs` as a deleted test suite during this refactor.
+
+**F23. S2 read a Rust match arm as a dropped failure.** Fixed.
+`_ => Err(error)` hands the failure on. S2 took the arrow for an assignment to `_` and warned.
 
 ### Medium: the pipeline
 

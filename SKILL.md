@@ -73,6 +73,13 @@ and the rest are yours to read.
 | `--message-file <path>` | the message of the commit being prepared, so its `Weeder-allow:` trailers are read |
 | `--reviews <path>` | the pull request's head, its reviews and each reviewer's permission, as GitHub answered, in one JSON file `{"head", "reviews", "permissions"}`. Under `--strict` the `--base` range's trailers are honoured where a person with write access approved the judged commit. Without `--strict` or `--base`, or beside `--message-file`, it exits 3 |
 
+While a merge is under way, `check`, `--staged` and the commit hooks judge what
+the merge itself did. They start from the merge git makes of the same parents, so
+nothing either branch did asks for a second allowance, and a test lost while a
+conflict was resolved still blocks. Where both branches changed the same lines, a
+side you took whole is settled. This needs git 2.38 or newer, and an older git
+exits 3 in the middle of a merge.
+
 The law a change is judged under is `weeder.toml` read from the base of the
 range: HEAD for the working tree and for `--staged`, the merge-base for
 `--base`, and the base commit of the pushed range for the pre-push hook. A

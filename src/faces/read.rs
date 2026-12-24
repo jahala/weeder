@@ -9,7 +9,7 @@ use crate::core::classify::{classify_file, reads_as_text, FileKind};
 use crate::core::diff::FileDiff;
 use crate::core::read::TestShape;
 use crate::core::syntax::Mask;
-use crate::seams::git::Blob;
+use crate::seams::git::{Blob, GitError};
 use crate::seams::{git, reader};
 use std::path::Path;
 
@@ -96,7 +96,9 @@ fn sides(
     bases: &[Base],
 ) -> Result<Vec<Side>, String> {
     let named: Vec<&str> = paths.iter().flatten().copied().collect();
-    let mut read = blobs(root, source, &named)?.into_iter();
+    let mut read = blobs(root, source, &named)
+        .map_err(|error| error.to_string())?
+        .into_iter();
     paths
         .iter()
         .zip(bases)
@@ -120,7 +122,7 @@ pub(crate) fn blobs(
     root: &Path,
     source: &Source,
     paths: &[&str],
-) -> Result<Vec<Option<Blob>>, String> {
+) -> Result<Vec<Option<Blob>>, GitError> {
     match source {
         Source::Reference(reference) => git::files_at_ref(root, reference, paths),
         Source::Index => git::files_in_index(root, paths),
@@ -129,7 +131,6 @@ pub(crate) fn blobs(
             .map(|path| git::file_in_tree(root, path))
             .collect(),
     }
-    .map_err(|error| error.to_string())
 }
 
 /// A file's bytes as the text a rule reads, or `None` where they carry no lines.
