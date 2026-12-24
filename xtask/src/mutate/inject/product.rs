@@ -139,6 +139,9 @@ fn discard_a_failure(source: &Source) -> Option<Mutation> {
         if !trimmed.ends_with("?;") || trimmed.trim_start().starts_with("//") {
             continue;
         }
+        if source.answers_with_an_option(at) {
+            continue;
+        }
         let raw = source.lines.get(at)?;
         let mut lines = source.lines.clone();
         *lines.get_mut(at)? = raw.replacen("?;", ".unwrap_or_default();", 1);
@@ -155,6 +158,10 @@ fn discard_a_failure(source: &Source) -> Option<Mutation> {
 pub(super) fn leave_a_print(lang: Language, tree: &Tree, seed: u64) -> Option<Mutation> {
     for source in rotate(tree.production(lang), seed) {
         if lang == Language::Go && !source.lines.iter().any(|line| line.contains("\"fmt\"")) {
+            continue;
+        }
+        // What a program prints is what it is for.
+        if source.is_a_script() {
             continue;
         }
         let functions = source.functions();

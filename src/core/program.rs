@@ -23,10 +23,12 @@ pub fn is_manifest(path: &str) -> bool {
     path.rsplit('/').next() == Some(MANIFEST)
 }
 
-/// Whether a file's first line hands it to an interpreter.
+/// Whether a file's first line hands it to an interpreter. `#![…]` is the
+/// attribute a Rust file opens with, and the same rule rustc tells them apart by.
 #[must_use]
 pub fn names_an_interpreter(text: &str) -> bool {
-    text.starts_with(INTERPRETER)
+    text.strip_prefix(INTERPRETER)
+        .is_some_and(|named| !named.trim_start().starts_with('['))
 }
 
 /// The files a manifest runs, as paths from the root of the repository: the

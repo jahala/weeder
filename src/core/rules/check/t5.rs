@@ -21,6 +21,7 @@
 use crate::core::change::Change;
 use crate::core::classify::FileKind;
 use crate::core::finding::{Detection, Message, Stamp};
+use crate::core::program;
 use crate::core::rules::check::Judgement;
 
 /// The directories a suite keeps its recorded expectations in, whichever
@@ -64,9 +65,6 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 /// The mode git records for a file it will run.
 const EXECUTABLE: &str = "100755";
 
-/// What a script opens with to name the program that runs it.
-const SHEBANG: &str = "#!";
-
 /// Whether the file is a program rather than a record: git keeps it executable,
 /// or its first line names an interpreter. The side that still has the file is
 /// the one asked, so a double the change deletes is still a double.
@@ -84,7 +82,7 @@ fn is_program(change: &Change) -> bool {
     } else {
         &change.before
     };
-    side.text().starts_with(SHEBANG)
+    program::names_an_interpreter(side.text())
 }
 
 /// Whether the change is to production code. An expectation that happens to be

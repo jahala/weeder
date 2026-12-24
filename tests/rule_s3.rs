@@ -281,3 +281,34 @@ fn s3_still_reads_a_file_nothing_runs_and_a_halt_in_one_that_is() {
     );
     assert_eq!(lines, [2], "a halt is a halt wherever it is\n{output}");
 }
+
+/// A Rust file that opens with an attribute, `#![warn(…)]`, starts with the two
+/// characters that name an interpreter and names none. What it prints is a
+/// library's print like any other.
+#[test]
+fn a_rust_file_that_opens_with_an_attribute_is_no_script() {
+    for (first, expected) in [
+        ("#![warn(clippy::pedantic)]", 1),
+        ("#! [warn(clippy::pedantic)]", 1),
+        ("#!/usr/bin/env rust-script", 0),
+    ] {
+        let repo = common::Repo::init();
+        let body = "pub fn run() {\n    start();\n}\n";
+        repo.write("src/strip.rs", &format!("{first}\n\n{body}"));
+        repo.commit("the library");
+        repo.write(
+            "src/strip.rs",
+            &format!(
+                "{first}\n\n{}",
+                body.replace("start", "println!(\"checking\");\n    start")
+            ),
+        );
+        let run = repo.weeder(&["check"]);
+        let said = run
+            .findings()
+            .into_iter()
+            .filter(|finding| finding.rule == "S3")
+            .count();
+        assert_eq!(said, expected, "{first}\n{}", run.output());
+    }
+}

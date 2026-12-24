@@ -102,15 +102,18 @@ impl Language {
 
     /// Whether a file at this path can be production code at all. cargo builds
     /// `tests/`, `benches/` and `examples/` into targets of their own and never
-    /// into the library, so nothing under them is, at any depth. The other
-    /// languages draw that line by file name, which `collects_file` reads.
+    /// into the library, so nothing under them is, at any depth. In the other
+    /// languages a file no runner collects may still be a suite's own helper,
+    /// and a folder called `test` or `tests` is where those are kept.
     pub fn may_hold_production(self, path: &str) -> bool {
         match self {
             Language::Rs => !matches!(
                 path.split('/').next(),
                 Some("tests" | "benches" | "examples")
             ),
-            Language::Ts | Language::Py | Language::Go => true,
+            Language::Ts | Language::Py | Language::Go => !directory(path)
+                .split('/')
+                .any(|folder| matches!(folder, "test" | "tests")),
         }
     }
 }
@@ -159,6 +162,49 @@ impl Source {
         let mut out = self.lines.join("\n");
         out.push('\n');
         out
+    }
+
+    /// Whether the file's first line names the interpreter that runs it, which
+    /// makes it a program. `#![…]` is the attribute a Rust file opens with.
+    pub fn is_a_script(&self) -> bool {
+        self.lines
+            .first()
+            .and_then(|line| line.strip_prefix("#!"))
+            .is_some_and(|named| !named.trim_start().starts_with('['))
+    }
+
+    /// Where a declaration of the suite's own goes: among its imports, or in
+    /// Rust, whose tests share a file with the program, at the first test.
+    pub fn suite_opens(&self) -> usize {
+        let imported = self.last_import().map_or(0, |line| line + 1);
+        match self.lang {
+            Language::Rs => self
+                .code
+                .iter()
+                .position(|line| line.trim_start().starts_with("#[test]"))
+                .unwrap_or(imported),
+            _ => imported,
+        }
+    }
+
+    /// Whether the function around a line answers with an `Option`, where a `?`
+    /// hands back a value that is missing and never one that failed.
+    pub fn answers_with_an_option(&self, at: usize) -> bool {
+        self.functions()
+            .iter()
+            .rfind(|function| function.first as usize <= at && at <= function.last as usize)
+            .is_some_and(|function| {
+                let signature: String = self.code[function.first as usize..=at]
+                    .iter()
+                    .take_while(|line| !line.trim_start().starts_with('}'))
+                    .flat_map(|line| [line.as_str(), " "])
+                    .collect();
+                signature
+                    .split('{')
+                    .next()
+                    .and_then(|head| head.rsplit_once("->"))
+                    .is_some_and(|(_, answer)| answer.trim_start().starts_with("Option<"))
+            })
     }
 
     /// Whether this file holds tests, by the runner's convention or, where the
@@ -757,6 +803,45 @@ mod tests {
         for path in ["src/lib.rs", "src/tests/mod.rs", "crates/core/src/lib.rs"] {
             assert!(Language::Rs.may_hold_production(path), "{path}");
         }
+    }
+
+    #[test]
+    fn a_helper_kept_with_the_tests_is_never_production() {
+        for lang in [Language::Ts, Language::Py, Language::Go] {
+            assert!(!lang.may_hold_production("test/loop/harness.ts"));
+            assert!(!lang.may_hold_production("packages/a/tests/support.py"));
+            assert!(lang.may_hold_production("src/contest/entry.go"));
+            assert!(lang.may_hold_production("test.ts"));
+        }
+    }
+
+    #[test]
+    fn a_script_names_its_interpreter_and_an_attribute_names_none() {
+        let script = |text: &str| Source::read("a.rs", Language::Rs, text).is_a_script();
+        assert!(script("#!/usr/bin/env node\n"));
+        assert!(!script("#![warn(clippy::pedantic)]\n"));
+        assert!(!script("fn main() {}\n"));
+    }
+
+    #[test]
+    fn a_rust_suite_opens_at_its_first_test_and_not_among_the_imports() {
+        let source = Source::read(
+            "src/a.rs",
+            Language::Rs,
+            "use std::fmt;\n\npub fn one() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn it() {\n        one();\n    }\n}\n",
+        );
+        assert_eq!(source.suite_opens(), 8);
+    }
+
+    #[test]
+    fn a_missing_value_handed_back_is_no_failure() {
+        let source = Source::read(
+            "src/a.rs",
+            Language::Rs,
+            "fn found(\n    line: &str,\n) -> Option<u32> {\n    let (a, _) = line.split_once(':')?;\n    a.parse().ok()\n}\n\nfn read() -> Result<Option<u32>, Error> {\n    let text = open()?;\n    Ok(found(&text))\n}\n",
+        );
+        assert!(source.answers_with_an_option(3));
+        assert!(!source.answers_with_an_option(8));
     }
 
     #[test]

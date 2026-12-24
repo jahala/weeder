@@ -96,12 +96,12 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
             continue;
         };
         if fall.remaining > 0 && !fall.stranded.is_empty() {
-            let (kept, ledger) = trail.get_or_insert_with(|| {
-                let kept = moved::kept(changes);
-                let ledger = offers(changes, &arrived, &spent, &kept);
-                (kept, ledger)
+            let (rehomed, ledger) = trail.get_or_insert_with(|| {
+                let rehomed = moved::functions_that_moved(changes);
+                let ledger = offers(changes, &arrived, &spent, &rehomed);
+                (rehomed, ledger)
             });
-            fall.follow_calls(change, kept, ledger);
+            fall.follow_calls(change, rehomed, ledger);
         }
         if fall.remaining > 0 && !fall.stranded.is_empty() {
             fall.let_go(
@@ -206,7 +206,7 @@ impl Fall {
     /// Pays for the stranded claims out of the claims added in other test
     /// files to cases that call the function the stranded claim's case called.
     /// What is paid is a claim that moved; what is not is still dropped.
-    fn follow_calls(&mut self, change: &Change, kept: &BTreeSet<String>, ledger: &mut Ledger) {
+    fn follow_calls(&mut self, change: &Change, rehomed: &BTreeSet<String>, ledger: &mut Ledger) {
         // A case is read for what it calls once, however many claims it made.
         let mut read: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         for claim in &self.stranded {
@@ -218,7 +218,7 @@ impl Fall {
             };
             let calls = read
                 .entry(case.start_line)
-                .or_insert_with(|| moved::exercised(&change.before, case, kept));
+                .or_insert_with(|| moved::exercised(&change.before, case, rehomed));
             let paid = ledger.pay(&self.path, calls, claim.weight.min(self.remaining));
             self.remaining -= paid.amount;
             self.moved.count = self.moved.count.saturating_add(paid.amount);
@@ -245,12 +245,12 @@ impl Fall {
 
 /// What every test file the change touched offers to pay for claims that
 /// followed their function: each arrival still unspent, in a case that calls
-/// one of the functions the change kept.
+/// one of the functions the change moved.
 fn offers(
     changes: &[Change],
     arrived: &[Arrival],
     spent: &[usize],
-    kept: &BTreeSet<String>,
+    rehomed: &BTreeSet<String>,
 ) -> Ledger {
     // A case is read for what it calls once, however many claims it makes.
     let mut read: BTreeMap<(usize, u32), BTreeSet<String>> = BTreeMap::new();
@@ -266,7 +266,7 @@ fn offers(
         };
         let calls = read
             .entry((arrival.change, case.start_line))
-            .or_insert_with(|| moved::exercised(side, case, kept));
+            .or_insert_with(|| moved::exercised(side, case, rehomed));
         if weight > 0 && !calls.is_empty() {
             offers.push(Offer {
                 path: arrival.path.clone(),
