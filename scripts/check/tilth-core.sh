@@ -17,10 +17,7 @@ if [ -d "$wt" ] && [ "$(git -C "$wt" rev-parse HEAD)" = "$(git -C "$wt" rev-pars
   tree="$wt"
 else
   tree="${TMPDIR:-/tmp}/weeder-tilth-core-$want"
-  if [ ! -f "$tree/Cargo.toml" ]; then
-    git clone -q "$repo" "$tree"
-    git -C "$tree" checkout -q "$want"
-  fi
+  bash "$root/scripts/checkout-at.sh" "$repo" "$want" "$tree"
 fi
 cd "$tree"
 have="$(git rev-parse HEAD)"
