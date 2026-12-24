@@ -327,6 +327,14 @@ pub(super) fn status(root: &Path) -> Result<Answer, String> {
             ));
             continue;
         }
+        let rewritten = written_by_weeder.is_some()
+            && !hook_of(entry).is_some_and(|hook| guard::is_own_bundle(hook, &script));
+        if rewritten {
+            misses.push(format!(
+                "{entry} carries weeder's mark and is not what weeder wrote there, so nothing says it still judges. read what changed, then run weeder guard install again."
+            ));
+            continue;
+        }
         match written_by_weeder {
             Some(guard::ON_PATH) => match fs::on_path(guard::ON_PATH) {
                 Some(found) => live.push(format!(

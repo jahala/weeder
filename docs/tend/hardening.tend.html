@@ -24,6 +24,7 @@
 - [x] (code) a property test over `parse_diff` and `classify_file` with arbitrary and mutated inputs never panics · tests/core_hostile.rs @5520aae · by cli
 - [x] (code) the real binary on repositories with symlinks, a submodule, a merge commit, an empty commit, a 20 MiB file, CRLF, a binary file, non-UTF-8 text, and paths with spaces and quotes leaves with 0, 2 or 3 and never 101, with one stderr line on 3 · tests/check_hostile.rs @11d75a0 · by cli
 - [x] (code) a panic anywhere in weeder becomes exit 3 with a message naming it as a bug, proven by a test that triggers the hook through a debug-only environment variable · tests/panic_hook.rs @08767c9 · by cli
+- [ ] (code) over source assembled from the pieces that open and close a comment or a string, in every language weeder reads, the syntax scan returns, and every character of every line is code, comment or literal and never two of them · tests/core_hostile.rs
 
 ## Needs #core #sarif #check-face
 

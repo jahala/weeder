@@ -128,3 +128,29 @@ fn every_action_is_pinned_by_commit_beside_the_exact_release_it_is() {
         "the workflows use actions, and {pinned} were read"
     );
 }
+
+#[test]
+fn a_review_waits_for_the_run_it_finds_and_never_cancels_it() {
+    // Code scanning answers the findings weeder uploads with a review of its
+    // own, which starts this workflow again while the first run is still going.
+    // A run cancelled there is a red check nobody caused. Leaving the second run
+    // out would be worse: GitHub counts a skipped check as one that passed.
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/ci/github.yml");
+    let mut held = 0;
+    for (name, text) in workflows()
+        .into_iter()
+        .chain([("examples/ci/github.yml".to_string(), read(&example))])
+        .filter(|(_, text)| text.contains("\n  pull_request_review:"))
+    {
+        let cancels = text
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("cancel-in-progress: "));
+        assert_eq!(
+            cancels,
+            Some("${{ github.event_name == 'pull_request' }}"),
+            "{name} lets a review cancel the run it finds"
+        );
+        held += 1;
+    }
+    assert_eq!(held, 2, "weeder's own workflow and the one it hands out");
+}

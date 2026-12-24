@@ -159,6 +159,31 @@ fn status_names_a_hook_whose_binary_is_gone() {
 }
 
 #[test]
+fn status_names_a_hook_somebody_rewrote() {
+    // The hook keeps weeder's marker and names weeder's binary, and judges
+    // nothing: one line above the call ends it before it gets there.
+    let repo = installed();
+    let hook = repo.hooks_dir().join("pre-commit");
+    let written = std::fs::read_to_string(&hook).expect("the hook is on disk");
+    let (first, rest) = written.split_once('\n').expect("a hook opens with #!");
+    std::fs::write(&hook, format!("{first}\nexit 0\n{rest}")).expect("the hook is rewritten");
+
+    let run = repo.weeder(&["guard", "status"]);
+
+    assert_eq!(run.code, 2, "a rewritten hook is a miss\n{}", run.stdout);
+    assert!(
+        names(&run.stdout, "pre-commit", "not what weeder wrote"),
+        "status names the hook and the miss:\n{}",
+        run.stdout
+    );
+    assert!(
+        names(&run.stdout, "pre-push", "live"),
+        "the hooks nobody touched are still live:\n{}",
+        run.stdout
+    );
+}
+
+#[test]
 fn status_is_clean_when_nothing_is_broken() {
     let repo = installed();
 
