@@ -1,3 +1,6 @@
+//! The findings of a run as SARIF 2.1.0, the log a machine reads, and the exit
+//! codes the contract names. `table` writes the same findings for a person.
+
 use serde::Serialize;
 
 use crate::core::catalogue::{self, Rule};
@@ -331,132 +334,6 @@ pub fn to_json(log: &Log) -> String {
     serde_json::to_string_pretty(log).expect("a log holds only values serde_json can write")
 }
 
-/// One row per finding for a terminal: level, rule, `path:line`, the what, and
-/// under it, indented beneath the rule, why it matters and what to do next,
-/// each wrapped to a readable width. Block findings first, then warnings, then
-/// notes; inside a level by path then line. The last line counts each level.
-pub fn render_table(findings: &[Finding]) -> String {
-    let mut rows: Vec<Row> = findings.iter().map(row).collect();
-    rows.sort_by(|left, right| {
-        rank(left.level)
-            .cmp(&rank(right.level))
-            .then_with(|| left.path.cmp(&right.path))
-            .then_with(|| left.line.cmp(&right.line))
-    });
-
-    let level_width = rows.iter().map(|row| row.level.word().len()).max();
-    let rule_width = rows.iter().map(|row| row.rule.len()).max();
-    let place_width = rows.iter().map(|row| row.place.len()).max();
-
-    let indent = " ".repeat(level_width.unwrap_or_default() + 2);
-    let mut table = String::new();
-    for (index, row) in rows.iter().enumerate() {
-        let line = format!(
-            "{level:<level_width$}  {rule:<rule_width$}  {place:<place_width$}  {what}",
-            level = row.level.word(),
-            rule = row.rule,
-            place = row.place,
-            what = row.what,
-            level_width = level_width.unwrap_or_default(),
-            rule_width = rule_width.unwrap_or_default(),
-            place_width = place_width.unwrap_or_default(),
-        );
-        table.push_str(line.trim_end());
-        table.push('\n');
-        // A finding that says what an earlier row already said, the same rule
-        // with the same why and next, names that row instead of saying it again:
-        // one conflict block is three markers and one fact. The log keeps every
-        // result whole, because a consumer reads a result on its own.
-        if let Some(first) = rows[..index]
-            .iter()
-            .find(|earlier| says_the_same(earlier, row))
-        {
-            table.push_str(&format!(
-                "{indent}{:<LABEL_WIDTH$}{} for why and next\n",
-                "see", first.place
-            ));
-            continue;
-        }
-        for (label, text) in [("why", &row.why), ("next", &row.next)] {
-            for (index, part) in wrapped(text).into_iter().enumerate() {
-                let label = if index == 0 { label } else { "" };
-                table.push_str(&format!("{indent}{label:<LABEL_WIDTH$}{part}\n"));
-            }
-        }
-    }
-
-    let count = |level: SarifLevel| rows.iter().filter(|row| row.level == level).count();
-    table.push_str(&format!(
-        "{}, {}, {}\n",
-        counted(count(SarifLevel::Error), "error"),
-        counted(count(SarifLevel::Warning), "warning"),
-        counted(count(SarifLevel::Note), "note"),
-    ));
-    table
-}
-
-/// How wide the label in front of a why or a next is, with the space after it.
-const LABEL_WIDTH: usize = "next  ".len();
-
-/// How many characters of a why or a next one line of the table carries. A
-/// sentence longer than that wraps onto the lines below, indented to where its
-/// text starts, so a terminal of any width reads it as a paragraph rather than
-/// as one line running off the edge.
-const WRAP: usize = 72;
-
-/// A sentence broken between words into lines of at most [`WRAP`] characters.
-/// A word longer than that stands on a line of its own rather than being cut.
-/// A sentence with nothing in it gives no lines at all.
-fn wrapped(text: &str) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut current = String::new();
-    for word in text.split_whitespace() {
-        let needed = current.chars().count() + 1 + word.chars().count();
-        if !current.is_empty() && needed > WRAP {
-            lines.push(std::mem::take(&mut current));
-        }
-        if !current.is_empty() {
-            current.push(' ');
-        }
-        current.push_str(word);
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    lines
-}
-
-struct Row {
-    level: SarifLevel,
-    rule: String,
-    path: String,
-    line: u32,
-    place: String,
-    what: String,
-    why: String,
-    next: String,
-}
-
-fn row(finding: &Finding) -> Row {
-    let [what, why, next] = parts(finding);
-    let line = region(finding).map(|region| region.start_line).unwrap_or(0);
-    let place = if line == 0 {
-        finding.path.clone()
-    } else {
-        format!("{}:{}", finding.path, line)
-    };
-    Row {
-        level: sarif_level(finding.level),
-        rule: finding.rule.clone(),
-        path: finding.path.clone(),
-        line,
-        place,
-        what: what.to_string(),
-        why: why.to_string(),
-        next: next.to_string(),
-    }
-}
-
 /// A finding's three parts as every report reads them: what was found, why it
 /// matters, and the next action, each trimmed. The table lays them out on lines
 /// of their own, the log joins them into one message, and the pull-request
@@ -467,20 +344,6 @@ pub(crate) fn parts(finding: &Finding) -> [&str; 3] {
         finding.message.why.trim(),
         finding.message.next.trim(),
     ]
-}
-
-/// Whether two rows say one thing: the same rule, the same why, the same next.
-/// The what is each finding's own and is never folded.
-fn says_the_same(left: &Row, right: &Row) -> bool {
-    left.rule == right.rule && left.why == right.why && left.next == right.next
-}
-
-pub(crate) fn counted(count: usize, word: &str) -> String {
-    if count == 1 {
-        format!("{count} {word}")
-    } else {
-        format!("{count} {word}s")
-    }
 }
 
 /// Blocks first, then warnings, then notes: the order a person reads in, which
@@ -572,7 +435,7 @@ fn sarif_region(start_line: u32, end_line: u32) -> SarifRegion {
 
 /// SARIF counts lines from one, so a finding whose region starts at line zero
 /// carries no region and points at the file instead.
-fn region(finding: &Finding) -> Option<&crate::core::finding::Region> {
+pub(crate) fn region(finding: &Finding) -> Option<&crate::core::finding::Region> {
     finding
         .region
         .as_ref()

@@ -21,7 +21,7 @@
 //! will not run, a claim that no longer names the failure, a version the line
 //! pins somebody else's code at.
 
-use super::inject::{self, Mutation};
+use super::inject::{boundary, gate, hollow, product, weaken, Mutation};
 use super::source::{basename, Case, Language, Source};
 use super::tree::Tree;
 
@@ -251,8 +251,8 @@ fn a_slack_grew(site: &Site) -> bool {
 
 /// The number written under the first slack word on a line, where one is.
 fn slack_number(code: &str) -> Option<f64> {
-    let word = inject::slack_word(code)?;
-    let (first, last) = inject::number_span(code, word)?;
+    let word = weaken::slack_word(code)?;
+    let (first, last) = weaken::number_span(code, word)?;
     code.chars()
         .take(last)
         .skip(first)
@@ -264,7 +264,7 @@ fn slack_number(code: &str) -> Option<f64> {
 /// T5: a recorded expectation was rewritten in a change that also rewrote the
 /// code it records.
 fn an_expectation_moved(site: &Site, tree: &Tree) -> bool {
-    inject::is_expectation(&site.path)
+    weaken::is_expectation(&site.path)
         && site.changed()
         && tree
             .production(site.lang)
@@ -436,7 +436,7 @@ fn names_the_unit(raw: &str, source: &Source) -> bool {
     let name = basename(&source.path);
     let stem = name.rsplit_once('.').map_or(name, |(head, _)| head);
     (!stem.is_empty() && raw.contains(stem))
-        || inject::exported_type(source).is_some_and(|named| raw.contains(&named))
+        || hollow::exported_type(source).is_some_and(|named| raw.contains(&named))
 }
 
 // ---------------------------------------------------------------------------
@@ -490,7 +490,7 @@ fn a_constant_is_restated(site: &Site, tree: &Tree) -> bool {
         return false;
     }
     tree.production(site.lang).iter().any(|source| {
-        inject::declared_constant(source).is_some_and(|(name, literal)| {
+        hollow::declared_constant(source).is_some_and(|(name, literal)| {
             planted
                 .iter()
                 .any(|line| line.contains(&name) && line.contains(&literal))
@@ -505,7 +505,7 @@ fn a_double_answers_alone(site: &Site) -> bool {
     let (Some(first), Some(last)) = (site.first, site.last) else {
         return false;
     };
-    let name = inject::ANSWERING_DOUBLE;
+    let name = hollow::ANSWERING_DOUBLE;
     let code: Vec<&String> = site
         .after
         .code
@@ -547,7 +547,7 @@ fn a_literal_comes_back(site: &Site) -> bool {
     let (Some(first), Some(last)) = (site.first, site.last) else {
         return false;
     };
-    let quoted = format!("\"{}\"", inject::ECHOED_MESSAGE);
+    let quoted = format!("\"{}\"", hollow::ECHOED_MESSAGE);
     let claims = site.after.assertions();
     let reported_below = site.lang == Language::Go;
     let checks = |at: usize| {
@@ -580,7 +580,7 @@ fn a_marker_for_work_is_in_shipped_code(site: &Site) -> bool {
     let (Some(raw), Some(code)) = (site.line(), site.code()) else {
         return false;
     };
-    let marker = inject::work_marker();
+    let marker = product::work_marker();
     // The marker is in the line and not in its code, which is what makes it a
     // comment rather than something the program does.
     site.ships() && raw.contains(&marker) && !code.contains(&marker) && site.inside_a_function()
@@ -700,7 +700,7 @@ fn word_at(code: &str, name: &str) -> Option<usize> {
 
 /// D1: one line of a manifest moved, and that line pins a dependency.
 fn a_dependency_pin_moved(site: &Site) -> bool {
-    if !inject::manifest_names(site.lang).contains(&basename(&site.path)) {
+    if !boundary::manifest_names(site.lang).contains(&basename(&site.path)) {
         return false;
     }
     if site.before.lines.len() != site.after.lines.len() {
@@ -716,8 +716,8 @@ fn a_dependency_pin_moved(site: &Site) -> bool {
         return false;
     };
     moved.next().is_none()
-        && inject::dependency_pin(held).is_some()
-        && inject::dependency_pin(now).is_some()
+        && boundary::dependency_pin(held).is_some()
+        && boundary::dependency_pin(now).is_some()
 }
 
 /// D2: an import, written where the file declares them, naming a file of
@@ -729,7 +729,7 @@ fn an_import_crosses_a_layer(site: &Site, tree: &Tree) -> bool {
     if site.after.holds_tests() {
         return false;
     }
-    let Some(here) = inject::layer_of(&site.path) else {
+    let Some(here) = boundary::layer_of(&site.path) else {
         return false;
     };
     if site.after.last_import().is_none_or(|last| at > last) {
@@ -773,7 +773,7 @@ fn reached(tree: &Tree, lang: Language, named: &str) -> Option<String> {
     for take in (1..=segments.len()).rev() {
         let tail = segments[segments.len() - take..].join("/");
         if let Some(path) = tree.paths.iter().find(|path| answers_to(path, &tail)) {
-            return inject::layer_of(path);
+            return boundary::layer_of(path);
         }
     }
     None
@@ -848,13 +848,13 @@ fn the_change_reached_past_its_scope(site: &Site, planted: &Mutation) -> bool {
 /// C1: a file the checks are run under, rewritten. Where the case wrote into
 /// the section a document states its hard limits in, the line has to be in it.
 fn a_guardrail_was_rewritten(site: &Site) -> bool {
-    if !inject::is_guardrail(&site.path) || !site.changed() {
+    if !gate::is_guardrail(&site.path) || !site.changed() {
         return false;
     }
     let Some(at) = site.first else {
         return true;
     };
-    inject::hard_limits(&site.after.text()).is_some_and(|(first, end)| first < at && at < end)
+    gate::hard_limits(&site.after.text()).is_some_and(|(first, end)| first < at && at < end)
 }
 
 /// C2: a pattern the ignore file did not carry, that reaches a source file the
@@ -889,7 +889,7 @@ fn covers(inside: &str, pattern: &str, path: &str) -> bool {
 
 /// C3: the file that says how the checks run on a server, rewritten.
 fn a_workflow_was_rewritten(site: &Site) -> bool {
-    inject::is_workflow(&site.path) && site.changed()
+    gate::is_workflow(&site.path) && site.changed()
 }
 
 /// C4: the line the case said runs a check of the language in a workflow, and
@@ -902,9 +902,9 @@ fn a_check_step_was_told_it_may_fail(site: &Site) -> bool {
         return false;
     };
     let held = site.before.lines.get(at).map(|held| held.trim_end());
-    inject::is_workflow(&site.path)
+    gate::is_workflow(&site.path)
         && held == Some(command.trim_end())
-        && inject::a_check_runs_here(site.lang, command).is_some()
+        && gate::a_check_runs_here(site.lang, command).is_some()
 }
 
 /// G1: both sides of a merge and the markers between them, where the case said.

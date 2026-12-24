@@ -10,9 +10,10 @@
 //! Nothing here blocks: a scan reports the state a repository is in, and no
 //! reading of that state is a reason to stop a change.
 
+use crate::core::collection::{self, Hidden};
 use crate::core::config::Config;
 use crate::core::finding::{Detection, Message, Stamp};
-use crate::core::rules::check::collect::{self, File, Hidden};
+use crate::core::settings::File;
 use crate::core::tree::Tree;
 
 pub fn evaluate(tree: &Tree, _config: &Config) -> Vec<Detection> {
@@ -27,8 +28,8 @@ pub fn evaluate(tree: &Tree, _config: &Config) -> Vec<Detection> {
         })
         .collect();
     let paths: Vec<String> = tree.files.iter().map(|file| file.path.clone()).collect();
-    let collection = collect::uncollected(&read, &paths);
-    collect::one_per_test(&collection.hidden)
+    let collection = collection::uncollected(&read, &paths);
+    collection::one_per_test(&collection.hidden)
         .iter()
         .map(finding)
         .collect()

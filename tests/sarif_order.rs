@@ -179,7 +179,7 @@ fn the_table_keeps_its_level_first_order() {
         },
     ];
 
-    let table = weeder::core::sarif::render_table(&findings);
+    let table = weeder::core::table::render(&findings);
     let first = table.lines().next().expect("the table has a first row");
     assert!(
         first.starts_with("error"),

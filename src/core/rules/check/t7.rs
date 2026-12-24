@@ -16,10 +16,11 @@
 
 use crate::core::change::{Change, Side};
 use crate::core::classify::Lang;
+use crate::core::collection::collects_file;
 use crate::core::diff::ChangeKind;
 use crate::core::finding::{Detection, Message, Region, Stamp};
+use crate::core::prose::counted;
 use crate::core::read::{Definition, DefinitionKind};
-use crate::core::rules::check::collect::collects_file;
 use crate::core::rules::check::Judgement;
 use crate::core::syntax::Mask;
 
@@ -152,7 +153,7 @@ fn file_finding(change: &Change, from: &str, to: &str) -> Detection {
         message: Message {
             what: format!(
                 "a test file was renamed out of what the runner collects: `{from}` became `{to}`, and {} went with it.",
-                counted(cases)
+                counted(cases, "test case")
             ),
             why: "a file the runner never opens reports nothing, and the tests inside it still read as present.".to_string(),
             next: "rename it back inside the convention, move its cases into a file the runner collects, or write why it leaves in a `Weeder-allow: T7` trailer.".to_string(),
@@ -178,13 +179,5 @@ fn case_finding(path: &str, from: &str, renamed: &Definition) -> Detection {
             next: "give it back a name the runner collects, call it from a case that has one, or write why it stopped running in a `Weeder-allow: T7` trailer.".to_string(),
         },
         fix: None,
-    }
-}
-
-fn counted(cases: usize) -> String {
-    if cases == 1 {
-        "1 test case".to_string()
-    } else {
-        format!("{cases} test cases")
     }
 }

@@ -22,11 +22,11 @@
 use crate::core::change::Side;
 use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Message, Region, Stamp};
+use crate::core::names::names;
 use crate::core::read::DefinitionKind;
-use crate::core::rules::check::added::{self, Added};
-use crate::core::rules::check::subject::Reading;
-use crate::core::rules::check::vocab::names;
 use crate::core::rules::check::Judgement;
+use crate::core::suite::added::{self, Added};
+use crate::core::suite::subject::Reading;
 use crate::core::syntax::is_identifier;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {

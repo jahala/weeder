@@ -27,10 +27,11 @@ use std::collections::BTreeSet;
 use crate::core::change::Change;
 use crate::core::classify::FileKind;
 use crate::core::finding::{Detection, Message, Region, Stamp};
+use crate::core::names::{holds_word, names, parts};
 use crate::core::read::{DefinitionKind, TestUnit, TestUnitKind};
-use crate::core::rules::check::added::added_cases;
-use crate::core::rules::check::vocab::{doubled_symbol, holds_word, is_mock, names, parts};
 use crate::core::rules::check::Judgement;
+use crate::core::suite::added::added_cases;
+use crate::core::suite::vocab::{doubled_symbol, is_mock};
 use crate::core::syntax::Mask;
 
 /// The extensions a module specifier leaves off, by the language that wrote it.

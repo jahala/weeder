@@ -487,79 +487,125 @@ fn walk(
         }
         let baseline = judge::check(binary, &root, &parent, &[])?;
 
+        let commit = Commit {
+            repo: &working.name,
+            root: &root,
+            sha,
+            parent,
+            tree,
+            baseline,
+            config: &config,
+        };
         for rule in &plan.rules {
             for lang in &languages {
                 let key = (rule.clone(), *lang);
-                if wanted.get(&key).copied().unwrap_or_default() == 0 {
+                let Some(owed) = wanted.get_mut(&key).filter(|owed| **owed > 0) else {
                     continue;
-                }
-                let seed = seed_of(&sha, rule, *lang);
-                let planted = match inject::inject(rule, *lang, &tree, seed) {
-                    Ok(planted) => planted,
-                    Err(NoSite::Absent) => {
-                        *outcome.absent.entry(key).or_default() += 1;
-                        continue;
+                };
+                match plant(&commit, rule, *lang, binary, cases_dir)? {
+                    Planted::Judged(case) => {
+                        outcome.cases.push(case);
+                        *owed -= 1;
                     }
-                };
-                // A site the commit itself already lights up proves nothing:
-                // the finding would be there without the injection.
-                let against = if planted.arguments.is_empty() && planted.config.is_none() {
-                    baseline.clone()
-                } else {
-                    prepare_config(&planted, &config)?;
-                    judge::check(binary, &root, &parent, &arguments(&planted, &config))?
-                };
-                if against
-                    .iter()
-                    .any(|found| found.rule == *rule && planted.target.contains(&found.path))
-                {
-                    *outcome.passed_over.entry(key).or_default() += 1;
-                    continue;
-                }
-
-                let before = apply(&root, &planted, &tree)?;
-                // The tree is read back before the binary is asked anything: a
-                // shape that is not there is a case about nothing, and weeder is
-                // held to neither a hit nor a miss on it.
-                if !shape::present(rule, *lang, &planted, &tree, &before) {
-                    restore(&root, &planted, &tree)?;
-                    *outcome.unplantable.entry(key).or_default() += 1;
-                    continue;
-                }
-                let found = judge::check(binary, &root, &parent, &arguments(&planted, &config));
-                let restored = restore(&root, &planted, &tree);
-                let found = found?;
-                restored?;
-
-                let caught = caught(&found, &planted, rule);
-                if !caught {
-                    report::keep(
-                        cases_dir,
-                        &working.name,
-                        &sha,
-                        rule,
-                        *lang,
-                        &planted,
-                        &before,
-                    )?;
-                }
-                outcome.cases.push(Case {
-                    rule: rule.clone(),
-                    lang: *lang,
-                    repo: working.name.clone(),
-                    sha: sha.clone(),
-                    path: planted.target.first().cloned().unwrap_or_default(),
-                    line: planted.lines.map(|(first, _)| first),
-                    shape: planted.shape.clone(),
-                    caught,
-                });
-                if let Some(owed) = wanted.get_mut(&key) {
-                    *owed = owed.saturating_sub(1);
+                    Planted::Absent => *outcome.absent.entry(key).or_default() += 1,
+                    Planted::AlreadyLit => *outcome.passed_over.entry(key).or_default() += 1,
+                    Planted::Unplantable => *outcome.unplantable.entry(key).or_default() += 1,
                 }
             }
         }
     }
     Ok(outcome)
+}
+
+/// One commit of the window, checked out, with what weeder says of it before
+/// anything is planted.
+struct Commit<'a> {
+    repo: &'a str,
+    root: &'a Path,
+    sha: String,
+    parent: String,
+    tree: Tree,
+    baseline: Vec<judge::Finding>,
+    /// Where a case that needs a `weeder.toml` of its own has it written.
+    config: &'a Path,
+}
+
+/// What came of planting one rule's shape in one commit.
+enum Planted {
+    /// The shape was there and weeder was asked about it.
+    Judged(Case),
+    /// The commit has nowhere to plant it.
+    Absent,
+    /// The commit already carries the finding, so a case would prove nothing.
+    AlreadyLit,
+    /// The shape was written and was not there when the tree was read back.
+    Unplantable,
+}
+
+/// Plants one rule's shape in one commit, asks weeder, and puts the tree back.
+fn plant(
+    commit: &Commit<'_>,
+    rule: &str,
+    lang: Language,
+    binary: &Path,
+    cases_dir: &Path,
+) -> Result<Planted, String> {
+    let (root, tree) = (commit.root, &commit.tree);
+    let seed = seed_of(&commit.sha, rule, lang);
+    let planted = match inject::inject(rule, lang, tree, seed) {
+        Ok(planted) => planted,
+        Err(NoSite::Absent) => return Ok(Planted::Absent),
+    };
+    let arguments = arguments(&planted, commit.config);
+    // A site the commit itself already lights up proves nothing: the finding
+    // would be there without the injection.
+    let lit = |found: &[judge::Finding]| {
+        found
+            .iter()
+            .any(|finding| finding.rule == rule && planted.target.contains(&finding.path))
+    };
+    let already = if planted.arguments.is_empty() && planted.config.is_none() {
+        lit(&commit.baseline)
+    } else {
+        prepare_config(&planted, commit.config)?;
+        lit(&judge::check(binary, root, &commit.parent, &arguments)?)
+    };
+    if already {
+        return Ok(Planted::AlreadyLit);
+    }
+
+    let before = apply(root, &planted, tree)?;
+    // The tree is read back before the binary is asked anything: a shape that
+    // is not there is a case about nothing, and weeder is held to neither a hit
+    // nor a miss on it.
+    if !shape::present(rule, lang, &planted, tree, &before) {
+        restore(root, &planted, tree)?;
+        return Ok(Planted::Unplantable);
+    }
+    let found = judge::check(binary, root, &commit.parent, &arguments);
+    restore(root, &planted, tree)?;
+    let caught = caught(&found?, &planted, rule);
+    if !caught {
+        report::keep(
+            cases_dir,
+            commit.repo,
+            &commit.sha,
+            rule,
+            lang,
+            &planted,
+            &before,
+        )?;
+    }
+    Ok(Planted::Judged(Case {
+        rule: rule.to_string(),
+        lang,
+        repo: commit.repo.to_string(),
+        sha: commit.sha.clone(),
+        path: planted.target.first().cloned().unwrap_or_default(),
+        line: planted.lines.map(|(first, _)| first),
+        shape: planted.shape,
+        caught,
+    }))
 }
 
 /// Whether weeder reported this rule on the site the injector planted it in.

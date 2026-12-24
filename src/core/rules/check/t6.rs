@@ -14,8 +14,8 @@
 
 use crate::core::change::Replacement;
 use crate::core::finding::{Detection, Message, Region, Stamp};
-use crate::core::rules::check::vocab::{failure_qualifiers, mentions_failure};
 use crate::core::rules::check::Judgement;
+use crate::core::suite::vocab::{failure_qualifiers, mentions_failure};
 use crate::core::syntax::Mask;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {

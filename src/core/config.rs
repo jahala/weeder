@@ -196,133 +196,137 @@ pub fn parse_config(input: Option<&str>) -> Result<Config, ConfigError> {
     })?;
     let mut config = Config::default();
 
-    if let Some(rules) = raw.rules {
-        for (rule, value) in rules {
-            if catalogue::rule(&rule).is_none() {
-                return Err(unknown_rule(&rule));
-            }
-            let setting = parse_rule_setting(&rule, &value)?;
-            config.rules.insert(rule, setting);
+    for (rule, value) in raw.rules.unwrap_or_default() {
+        if catalogue::rule(&rule).is_none() {
+            return Err(unknown_rule(&rule));
         }
+        let setting = parse_rule_setting(&rule, &value)?;
+        config.rules.insert(rule, setting);
     }
     if let Some(scope) = raw.scope {
-        if let Some(allow) = scope.allow {
-            config.scope_globs = allow;
-        }
-        if let Some(exclude) = scope.exclude {
-            config.exclude = exclude;
-        }
+        stated(&mut config.scope_globs, scope.allow);
+        stated(&mut config.exclude, scope.exclude);
     }
     if let Some(deps) = raw.deps {
-        if let Some(layers) = deps.layers {
-            config.layers = layers;
-        }
-        config.dependency_directions = deps
-            .allow
-            .unwrap_or_default()
-            .into_iter()
-            .map(|direction| DependencyDirection {
-                from: direction.from,
-                to: direction.to,
-            })
-            .collect();
-        for direction in &config.dependency_directions {
-            for layer in [&direction.from, &direction.to] {
-                if !config.layers.contains_key(layer) {
-                    return Err(ConfigError {
-                        key: format!("deps.allow.{layer}"),
-                        message: "names a layer that [deps] layers does not define".to_string(),
-                    });
-                }
-            }
-        }
+        read_deps(&mut config, deps)?;
     }
     if let Some(entrypoints) = raw.entrypoints {
-        if let Some(cli) = entrypoints.cli {
-            config.cli_entrypoints = cli;
-        }
-        if let Some(loaded) = entrypoints.loaded {
-            config.loaded_entrypoints = loaded;
-        }
+        stated(&mut config.cli_entrypoints, entrypoints.cli);
+        stated(&mut config.loaded_entrypoints, entrypoints.loaded);
     }
     if let Some(thresholds) = raw.thresholds {
-        if let Some(value) = thresholds.todo_age_days {
-            config.thresholds.todo_age_days = value;
-        }
-        if let Some(value) = thresholds.dependency_lag {
-            config.thresholds.dependency_lag = value;
-        }
+        stated(
+            &mut config.thresholds.todo_age_days,
+            thresholds.todo_age_days,
+        );
+        stated(
+            &mut config.thresholds.dependency_lag,
+            thresholds.dependency_lag,
+        );
     }
     if let Some(docs) = raw.docs {
-        if let Some(commands) = docs.commands {
-            for command in &commands {
-                if command.trim().is_empty() || command.split_whitespace().count() != 1 {
-                    return Err(ConfigError {
-                        key: "docs.commands".to_string(),
-                        message: format!(
-                            "`{command}` is not a command weeder can run. name the program alone; weeder passes its own arguments and never goes through a shell"
-                        ),
-                    });
-                }
-            }
-            config.doc_commands = commands;
-        }
-        if let Some(external) = docs.external {
-            if let Some(blank) = external.iter().find(|name| name.trim().is_empty()) {
-                return Err(ConfigError {
-                    key: "docs.external".to_string(),
-                    message: format!(
-                        "`{blank}` names nothing. write the file name, path, glob or variable the docs cite"
-                    ),
-                });
-            }
-            config.doc_external = external;
-        }
+        read_docs(&mut config, docs)?;
     }
     if let Some(guard) = raw.guard {
-        if let Some(branches) = guard.protected {
-            config.protected_branches = branches;
-        }
+        stated(&mut config.protected_branches, guard.protected);
     }
     if let Some(guardrails) = raw.guardrails {
-        if let Some(paths) = guardrails.paths {
-            config.guardrail_paths = paths;
-        }
-        if let Some(sections) = guardrails.sections {
-            if let Some(blank) = sections.iter().find(|title| title.trim().is_empty()) {
-                return Err(ConfigError {
-                    key: "guardrails.sections".to_string(),
-                    message: format!(
-                        "`{blank}` names no heading. write the words the heading of the guarded section says"
-                    ),
-                });
-            }
-            config.guardrail_sections = sections;
-        }
+        named(
+            "guardrails.sections",
+            guardrails.sections.as_deref(),
+            "names no heading. write the words the heading of the guarded section says",
+        )?;
+        stated(&mut config.guardrail_paths, guardrails.paths);
+        stated(&mut config.guardrail_sections, guardrails.sections);
     }
     if let Some(tests) = raw.tests {
-        if let Some(assertions) = tests.assertions {
-            if let Some(blank) = assertions.iter().find(|name| name.trim().is_empty()) {
-                return Err(ConfigError {
-                    key: "tests.assertions".to_string(),
-                    message: format!(
-                        "`{blank}` names no helper. write the name a test file calls the helper by"
-                    ),
-                });
-            }
-            config.test_assertions = assertions;
-        }
+        named(
+            "tests.assertions",
+            tests.assertions.as_deref(),
+            "names no helper. write the name a test file calls the helper by",
+        )?;
+        stated(&mut config.test_assertions, tests.assertions);
     }
-
-    if let Some(overrides) = raw.overrides {
-        config.overrides = overrides
-            .into_iter()
-            .map(parse_override)
-            .collect::<Result<Vec<Override>, ConfigError>>()?;
-    }
+    config.overrides = raw
+        .overrides
+        .unwrap_or_default()
+        .into_iter()
+        .map(parse_override)
+        .collect::<Result<Vec<Override>, ConfigError>>()?;
     patterns_allowed(&config)?;
 
     Ok(config)
+}
+
+/// A key the file states replaces the default, and one it leaves out keeps it.
+fn stated<T>(setting: &mut T, value: Option<T>) {
+    if let Some(value) = value {
+        *setting = value;
+    }
+}
+
+/// Refuses a list with a blank name in it, which would match nothing and say so
+/// nowhere.
+fn named(key: &str, names: Option<&[String]>, blank_is: &str) -> Result<(), ConfigError> {
+    match names
+        .unwrap_or_default()
+        .iter()
+        .find(|name| name.trim().is_empty())
+    {
+        Some(blank) => Err(ConfigError {
+            key: key.to_string(),
+            message: format!("`{blank}` {blank_is}"),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// `[deps]`: the layers, and the directions between layers that are defined.
+fn read_deps(config: &mut Config, deps: RawDeps) -> Result<(), ConfigError> {
+    stated(&mut config.layers, deps.layers);
+    config.dependency_directions = deps
+        .allow
+        .unwrap_or_default()
+        .into_iter()
+        .map(|direction| DependencyDirection {
+            from: direction.from,
+            to: direction.to,
+        })
+        .collect();
+    for direction in &config.dependency_directions {
+        for layer in [&direction.from, &direction.to] {
+            if !config.layers.contains_key(layer) {
+                return Err(ConfigError {
+                    key: format!("deps.allow.{layer}"),
+                    message: "names a layer that [deps] layers does not define".to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `[docs]`: the commands weeder may run, each a program alone, and the names
+/// the docs cite from outside the repository.
+fn read_docs(config: &mut Config, docs: RawDocs) -> Result<(), ConfigError> {
+    for command in docs.commands.iter().flatten() {
+        if command.trim().is_empty() || command.split_whitespace().count() != 1 {
+            return Err(ConfigError {
+                key: "docs.commands".to_string(),
+                message: format!(
+                    "`{command}` is not a command weeder can run. name the program alone; weeder passes its own arguments and never goes through a shell"
+                ),
+            });
+        }
+    }
+    named(
+        "docs.external",
+        docs.external.as_deref(),
+        "names nothing. write the file name, path, glob or variable the docs cite",
+    )?;
+    stated(&mut config.doc_commands, docs.commands);
+    stated(&mut config.doc_external, docs.external);
+    Ok(())
 }
 
 /// One `[[overrides]]` table, its rule ids and levels read the way `[rules]`

@@ -42,12 +42,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::core::block;
 use crate::core::change::Change;
 use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::hierarchy::{self, Hierarchy};
 use crate::core::read::{Definition, DefinitionKind, Outline};
-use crate::core::rules::check::idiom;
 use crate::core::rules::check::Judgement;
 use crate::core::syntax::{words, Mask, Word};
 
@@ -390,22 +390,22 @@ fn empty_bodies(lang: Lang, mask: &Mask, change: &Change) -> Vec<(u32, Stub)> {
 /// and a body with nothing in it at all, both answer `None`: this rule is about
 /// a function that answers, and an empty one has not been written yet.
 fn does_nothing(lang: Lang, mask: &Mask, definition: &Definition) -> Option<(u32, String)> {
-    let span = idiom::Block {
+    let span = block::Block {
         first: definition.start_line,
         last: definition.end_line,
     };
-    let statements = idiom::statements(&idiom::body(lang, mask, span)?);
+    let statements = block::statements(&block::body(lang, mask, span)?);
     let [only] = statements.as_slice() else {
         return None;
     };
-    if !idiom::does_nothing(&statements) {
+    if !block::does_nothing(&statements) {
         return None;
     }
     // Where the statement is written on a line of its own, that is the line
     // the finding points at; a body written on the declaration's own line has
     // nowhere else to point than the declaration.
     let line = (definition.start_line..=definition.end_line)
-        .find(|line| idiom::normalize(&mask.outside_comments(*line)) == *only)
+        .find(|line| block::normalize(&mask.outside_comments(*line)) == *only)
         .unwrap_or(definition.start_line);
     Some((line, only.to_string()))
 }

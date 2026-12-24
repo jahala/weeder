@@ -23,7 +23,10 @@ use crate::core::diff::parse_diff;
 use crate::core::finding::{Finding, Level};
 use crate::core::rules;
 use crate::core::sarif::{self, Context, EXIT_BLOCKED, EXIT_CLEAN, EXIT_COULD_NOT_RUN, RULES_DOC};
-use crate::faces::{gather, read_config, Answer, Format, Source};
+use crate::core::table;
+use crate::faces::law::read_config;
+use crate::faces::read::{gather, Source};
+use crate::faces::{Answer, Format};
 use crate::seams::{exec, fs, git};
 
 /// The program the test command is handed to. A caller writes a command line,
@@ -253,7 +256,7 @@ fn short(commit: &str) -> String {
 
 fn write(findings: &[Finding], request: &Request, root: &Path) -> String {
     match request.format {
-        Format::Table => sarif::render_table(findings),
+        Format::Table => table::render(findings),
         Format::Sarif => {
             let mut context = Context::new(&request.version).with_catalogue(bite_catalogue());
             if fs::exists(&root.join(RULES_DOC)) {

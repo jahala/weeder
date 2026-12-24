@@ -233,7 +233,7 @@ fn garden_versions(text: &str) -> Vec<Range<usize>> {
             .members()
         })
         .flatten();
-    let mut spans = vec![own.clone()];
+    let mut spans = vec![own];
     for url in urls {
         let Some(written) = text.get(url.clone()) else {
             continue;

@@ -20,10 +20,11 @@ use std::collections::BTreeMap;
 
 use crate::core::classify::Lang;
 use crate::core::finding::{Detection, Message, Region, Stamp};
-use crate::core::rules::check::added::{self, Added, Check};
-use crate::core::rules::check::generated::assigned_at;
-use crate::core::rules::check::vocab::{makes_a_double, names, Suite};
+use crate::core::names::names;
 use crate::core::rules::check::Judgement;
+use crate::core::suite::added::{self, Added, Check};
+use crate::core::suite::cases::tables::assigned_at;
+use crate::core::suite::vocab::{makes_a_double, Suite};
 use crate::core::syntax::{is_identifier, words};
 
 /// The words that may stand in front of what a value is made by, and say

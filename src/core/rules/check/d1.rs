@@ -18,7 +18,8 @@ use crate::core::change::Change;
 use crate::core::classify::FileKind;
 use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::glob;
-use crate::core::rules::check::{release, Judgement};
+use crate::core::release;
+use crate::core::rules::check::Judgement;
 
 pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     judged
