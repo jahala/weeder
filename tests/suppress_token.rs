@@ -335,6 +335,14 @@ fn a_line_that_names_the_marker_without_writing_one_is_not_an_allowance() {
         "/// A `weeder-allow` with no reason is nothing to allow against.\n\
          pub const MARKER: &str = \"weeder-allow\";\n",
     );
+    // A sentence goes on after the word, and a word is no rule's id.
+    repo.write(
+        "src/said.rs",
+        &format!(
+            "/// The reason stood in a weeder-allow {} on the line.\npub const SAID: &str = \"said\";\n",
+            "marker"
+        ),
+    );
     repo.write("src/parser.ts", &conflicted_parser(None));
     repo.stage_all();
 

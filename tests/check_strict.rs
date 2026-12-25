@@ -134,3 +134,49 @@ fn a_weeder_allow_with_no_reason_is_a_complaint_and_strict_refuses_to_run() {
     );
     assert_eq!(strict.stderr_lines().len(), 1, "one line, naming the cause");
 }
+
+/// What the table says, its wrapped lines joined back into sentences.
+fn read(repo: &Repo) -> String {
+    let run = repo.weeder(&["check", "--strict", "--format", "table"]);
+    assert_eq!(run.code, 2, "{}", run.output());
+    run.stdout.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A refused allowance is said rather than passed over: whoever wrote it reads
+/// that weeder saw it, and what would make it count (#209).
+#[test]
+fn a_refused_allowance_is_read_back_with_what_would_make_it_count() {
+    let trailer = fixture("G1", "ts", "fire");
+    trailer.pending_message(&format!(
+        "Split on semicolons\n\nWeeder-allow: G1 {REASON}\n"
+    ));
+    let table = read(&trailer);
+    assert!(
+        table.contains(&format!(
+            "said \"{REASON}\", in a Weeder-allow: trailer. under --strict it counts once a person with write access approves the pull request at its newest commit."
+        )),
+        "{table}"
+    );
+
+    let marker = Repo::init();
+    marker.write(
+        "src/parser.ts",
+        &conflicted_parser(Some(&format!("// weeder-allow G1: {REASON}"))),
+    );
+    marker.stage_all();
+    let table = read(&marker);
+    assert!(
+        table.contains(&format!(
+            "said \"{REASON}\", in a {} marker on the line. a marker is the change's own word, so under --strict it never counts.",
+            "weeder-allow"
+        )),
+        "{table}"
+    );
+
+    let silent = fixture("G1", "ts", "fire");
+    silent.stage_all();
+    assert!(
+        !read(&silent).contains(" said "),
+        "nothing was written, so nothing is read back"
+    );
+}
