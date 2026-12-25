@@ -1175,6 +1175,45 @@ fn t1_and_t2_read_cases_that_followed_their_function_into_another_file_as_moved(
     }
 }
 
+/// The same move, made by a function bound to a name, `const retryConnect = (…)
+/// => {`, which is how much of a TypeScript tree declares its functions (#216).
+#[test]
+fn t1_and_t2_follow_a_function_bound_to_a_name_like_one_declared() {
+    let files = [
+        "src/manager.ts",
+        "src/manager.test.ts",
+        "src/client.ts",
+        "src/client.test.ts",
+    ];
+    let bound = |side: &str, file: &str| {
+        let written = fixture_file("T1", "ts", "followed", &format!("{side}/{file}"));
+        written
+            .replace(
+                "export function retryConnect(dial: () => boolean, tries: number): [number, boolean] {",
+                "export const retryConnect = (dial: () => boolean, tries: number): [number, boolean] => {",
+            )
+            .replace("  return [tries, false];\n}\n", "  return [tries, false];\n};\n")
+    };
+    assert!(bound("before", files[0]).contains("const retryConnect = "));
+    assert!(bound("after", files[2]).contains("const retryConnect = "));
+
+    let repo = common::Repo::init();
+    for file in files {
+        repo.write(file, &bound("before", file));
+    }
+    repo.commit("the function, where the change starts from");
+    for file in files {
+        repo.write(file, &bound("after", file));
+    }
+    let run = repo.weeder(&["check"]);
+    let lost: Vec<common::Finding> = run
+        .findings()
+        .into_iter()
+        .filter(|finding| ["T1", "T2"].contains(&finding.rule.as_str()))
+        .collect();
+    assert_eq!(lost, Vec::new(), "the cases followed their function");
+}
+
 #[test]
 fn t1_and_t2_block_when_the_case_that_followed_the_function_asserts_less() {
     for language in FOLLOWED {

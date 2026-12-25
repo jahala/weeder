@@ -28,7 +28,7 @@ use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
 use crate::core::classify::FileKind;
-use crate::core::read::{DefinitionKind, TestUnit};
+use crate::core::read::TestUnit;
 use crate::core::syntax::words;
 
 /// The production functions the change moved: each left a file that defined it
@@ -54,7 +54,10 @@ pub fn functions_that_moved(changes: &[Change]) -> BTreeSet<String> {
         .collect()
 }
 
-/// The functions a production file defines outside its tests.
+/// The names a production file defines outside its tests that a case could
+/// call. A constant is among them because a function may be bound to one, and
+/// one that is not is dropped again by [`exercised`], which keeps only a name
+/// a case calls.
 fn functions(side: &Side) -> Vec<&str> {
     if !side.is(FileKind::Prod) {
         return Vec::new();
@@ -62,7 +65,7 @@ fn functions(side: &Side) -> Vec<&str> {
     side.outline
         .flatten()
         .into_iter()
-        .filter(|definition| definition.kind == DefinitionKind::Function)
+        .filter(|definition| definition.kind.can_be_called())
         .filter(|definition| !definition.name.is_empty())
         .filter(|definition| {
             !side.tests.units.iter().any(|unit| {
