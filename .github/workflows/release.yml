@@ -4,8 +4,7 @@ on:
   push:
     tags: ["v*"]
   # The registries are asked for by hand. A tag builds the release page, which
-  # is the install, and publishes nowhere else until crates.io takes tilth-core
-  # (#45) and npm has a publisher. Dispatched on a tag with `publish` set, the
+  # is the install, and publishes nowhere else. Dispatched on a tag with `publish` set, the
   # same run builds again and publishes to both. Dispatched on a branch it is a
   # rehearsal: every platform builds and packages, and nothing leaves the run.
   workflow_dispatch:

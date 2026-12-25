@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Evidence for tilth-core.tend2.html c2: weeder reads code through the crate it
-# pins, and through nothing else. The manifest names the git dependency and the
-# commit; the resolved graph agrees, which is what catches a patch or a path
+# Evidence for tilth-core.tend.html c2: weeder reads code through the crate it
+# pins, and through nothing else. The manifest names one exact version on
+# crates.io; the resolved graph agrees, which is what catches a patch or a path
 # override wherever it was written, a `[patch]` table, a `[replace]` entry, or
 # a .cargo/config.toml on this machine. Then the build runs, because a pin that
 # does not compile is not a dependency.
@@ -9,26 +9,17 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
-repo="https://github.com/jahala/tilth"
-rev="4bfce427dbbfb054dbf3785eb0f60b6843635bbc"
+registry="registry+https://github.com/rust-lang/crates.io-index"
 status=0
 
 command -v jq >/dev/null 2>&1 || { echo "jq is not on PATH" >&2; exit 3; }
 
-# The manifest: one dependency line, the repository, the commit, and no path.
+# The manifest: one dependency line, and one exact version on it. A range would
+# let a lock file written on another day read the same code differently.
 manifest="$(grep -E '^tilth-core *=' Cargo.toml || true)"
 [ -n "$manifest" ] || { echo "Cargo.toml declares no tilth-core dependency" >&2; exit 1; }
-case "$manifest" in
-  *"git = \"$repo\""*) ;;
-  *) echo "the tilth-core dependency does not name $repo: $manifest" >&2; status=1 ;;
-esac
-case "$manifest" in
-  *"rev = \"$rev\""*) ;;
-  *) echo "the tilth-core dependency is not pinned to $rev: $manifest" >&2; status=1 ;;
-esac
-case "$manifest" in
-  *"path ="*) echo "the tilth-core dependency carries a local path: $manifest" >&2; status=1 ;;
-esac
+version="$(printf '%s\n' "$manifest" | sed -nE 's/^tilth-core *= *"=([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')"
+[ -n "$version" ] || { echo "the tilth-core dependency is not one exact version: $manifest" >&2; exit 1; }
 
 # No local patch: not in the manifest, and not in a cargo config beside it.
 if grep -qE '^\[(patch|replace)' Cargo.toml; then
@@ -53,12 +44,12 @@ for config in .cargo/config.toml .cargo/config; do
   fi
 done
 
-# The resolved graph: one tilth-core, from that repository, at that commit.
-sources="$(cargo metadata --format-version 1 --locked \
-  | jq -r '.packages[] | select(.name == "tilth-core") | .source // "local"')"
-expected="git+$repo?rev=$rev#$rev"
-if [ "$sources" != "$expected" ]; then
-  echo "cargo resolves tilth-core to '$sources', not '$expected'" >&2
+# The resolved graph: one tilth-core, from crates.io, at that version.
+resolved="$(cargo metadata --format-version 1 --locked \
+  | jq -r '.packages[] | select(.name == "tilth-core") | "\(.source // "local") \(.version)"')"
+expected="$registry $version"
+if [ "$resolved" != "$expected" ]; then
+  echo "cargo resolves tilth-core to '$resolved', not '$expected'" >&2
   status=1
 fi
 
@@ -70,4 +61,4 @@ parsers="$(cargo metadata --format-version 1 --locked \
 cargo build || status=1
 
 [ "$status" -eq 0 ] || exit "$status"
-echo "tilth-core: pinned at $rev from $repo, no patch, and weeder builds on it"
+echo "tilth-core: $version from crates.io, no patch, and weeder builds on it"

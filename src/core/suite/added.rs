@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
+use crate::core::classify::Lang;
 use crate::core::read::TestUnit;
 use crate::core::suite::subject::{self, Reading};
 use crate::core::suite::vocab::Suite;
@@ -103,9 +104,13 @@ pub fn cases(changes: &[Change]) -> Vec<Added<'_>> {
 
 /// The cases a changed file holds now under a name it did not hold before. A
 /// file the change added holds nothing before, so every case in it is new.
+///
+/// A bash case is not among them. What asks for these is a rule about whether a
+/// case can fail, and bats fails a case on any command that fails, so a case
+/// with no assertion in it is still checking every line it runs.
 #[must_use]
 pub fn added_cases(change: &Change) -> Vec<&TestUnit> {
-    if !change.after.holds_tests() {
+    if !change.after.holds_tests() || change.after.lang() == Lang::Bash {
         return Vec::new();
     }
     let held: BTreeSet<&str> = change

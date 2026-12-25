@@ -400,6 +400,53 @@ fn s4_is_allowed_by_a_trailer_that_carries_a_reason() {
     assert_eq!(run.code, 0);
 }
 
+/// The caller search reads the whole tree, however many calls it has already
+/// found. One that stops at a count misses the production caller of a function
+/// its suites call often, and which one it misses is up to the threads.
+#[test]
+fn a_production_caller_is_found_past_any_number_of_calls_from_tests() {
+    let repo = Repo::init();
+    write_all(&repo, &fixture_tree("fire/before"));
+    let suite = fixture_file("S4", "ts", "fire/after", "src/text.test.ts");
+    // On every side of it, because a walk's threads start where they like.
+    for beside in ["src/a", "src/z", "src/zone/a", "src/zone/z"] {
+        for at in 0..15 {
+            repo.write(&format!("{beside}/case{at}.test.ts"), &suite.repeat(12));
+        }
+    }
+    repo.write(
+        "src/zone/m/n/app.ts",
+        &fixture_file("S4", "ts", "silent/after", "src/app.ts"),
+    );
+    repo.commit("the callers, before what they call");
+    repo.write(
+        "src/text.ts",
+        &fixture_file("S4", "ts", "fire/after", "src/text.ts"),
+    );
+    repo.stage_all();
+
+    for _ in 0..5 {
+        let run = repo.weeder(&["check"]);
+        assert_eq!(run.findings(), Vec::new(), "{}", run.stderr);
+    }
+}
+
+/// An ignored file is no part of the repository, so a call in one wires
+/// nothing in.
+#[test]
+fn a_call_in_a_file_git_ignores_is_no_caller() {
+    let repo = typescript_repo();
+    repo.write(".gitignore", "scratch/\n");
+    repo.write(
+        "scratch/app.ts",
+        &fixture_file("S4", "ts", "silent/after", "src/app.ts"),
+    );
+    repo.stage_all();
+    let run = repo.weeder(&["check"]);
+    let rules: Vec<String> = run.findings().into_iter().map(|found| found.rule).collect();
+    assert_eq!(rules, ["S4"], "{}", run.stderr);
+}
+
 /// A repository whose change is the TypeScript fire fixture's, built here so a
 /// test can alter it before judging.
 fn typescript_repo() -> Repo {
