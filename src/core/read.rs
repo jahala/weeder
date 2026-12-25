@@ -27,6 +27,20 @@ pub enum DefinitionKind {
     Module,
 }
 
+impl DefinitionKind {
+    /// Whether code can call a definition of this kind by its name. A function
+    /// is one, and so is a name a function may be bound to, `const refused =
+    /// (out) => { … }`. The kind does not say which it holds, so this is asked
+    /// where the caller already knows the name is called.
+    #[must_use]
+    pub fn can_be_called(self) -> bool {
+        matches!(
+            self,
+            DefinitionKind::Function | DefinitionKind::Constant | DefinitionKind::Variable
+        )
+    }
+}
+
 /// One named thing a file declares, with the lines it occupies and whatever it
 /// declares inside itself.
 #[derive(Debug, Clone, PartialEq, Eq)]

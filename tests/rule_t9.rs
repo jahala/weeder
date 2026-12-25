@@ -291,6 +291,42 @@ fn t9_follows_a_helper_of_the_file_one_level_and_no_further() {
     }
 }
 
+/// A helper is whatever the case calls, so one bound to a name asserts for the
+/// case as much as one declared (#216). One bound to a name that checks nothing
+/// still leaves the case empty.
+#[test]
+fn t9_follows_a_helper_bound_to_a_name_like_one_declared() {
+    let ts = |body: &str| {
+        format!("import {{ expect, it }} from \"vitest\";\nimport {{ total }} from \"./total\";\n\nconst totals = async (prices: number[], expected: number) => {{\n  {body}\n}};\n\nit(\"adds two prices\", async () => {{\n  await totals([1, 2], 3);\n}});\n")
+    };
+    let go = |body: &str| {
+        format!("package total\n\nimport \"testing\"\n\nvar totals = func(t *testing.T, prices []int, expected int) {{\n\t{body}\n}}\n\nfunc TestAddsTwoPrices(t *testing.T) {{\n\ttotals(t, []int{{1, 2}}, 3)\n}}\n")
+    };
+    let checks_go =
+        "if Total(prices) != expected {\n\t\tt.Fatalf(\"%v is not %d\", prices, expected)\n\t}";
+    for (path, text, expected) in [
+        (
+            "src/total.test.ts",
+            ts("expect(total(prices)).toBe(expected);"),
+            0,
+        ),
+        ("src/total.test.ts", ts("total(prices);"), 1),
+        ("total_test.go", go(checks_go), 0),
+        ("total_test.go", go("Total(prices)"), 1),
+    ] {
+        let repo = Repo::init();
+        repo.write(path, &text);
+        repo.stage_all();
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            reported(&run.findings()).len(),
+            expected,
+            "{text}\n{}",
+            run.output()
+        );
+    }
+}
+
 /// A Rust case declared to return a `Result` asserts with each `?` that hands
 /// a failure back. One whose body asks no question of anything has declared
 /// the return and checks nothing with it.
