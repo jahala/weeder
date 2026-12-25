@@ -237,6 +237,113 @@ fn s1_reports_only_the_markers_a_change_adds_beyond_what_it_removes() {
     }
 }
 
+/// A program may hold a thing called `TODO`: a kind of node, a list, a file.
+/// Its code writes the name and its comments speak of it, and neither is a note
+/// about work left over.
+#[test]
+fn s1_stays_silent_on_a_marker_that_is_a_name() {
+    for language in LANGUAGES {
+        let name = language.name;
+        let after = fixture_file("S1", name, "named/after", language.path);
+        assert!(
+            after.matches("TODO").count() >= 4,
+            "{name}: the name has to be in the code and in what is said about it"
+        );
+        let run = fixture("S1", name, "named").weeder(&["check"]);
+        assert_eq!(
+            stubs(&run),
+            Vec::new(),
+            "{name}: a name the program uses is no note\n{}",
+            run.stderr
+        );
+        assert_eq!(run.code, 0, "{name}: nothing found, nothing blocked");
+    }
+}
+
+/// The places a note is written: opening a sentence in the middle of a comment,
+/// after the code on a line, and in the middle of a sentence under a colon or a
+/// name in brackets.
+#[test]
+fn s1_reports_a_marker_that_is_a_note_wherever_its_comment_holds_it() {
+    for language in LANGUAGES {
+        let name = language.name;
+        let after = fixture_file("S1", name, "noted/after", language.path);
+        let expected = lines_carrying(&after, &["TODO", "FIXME", "XXX"]);
+        assert_eq!(expected.len(), 4, "{name}: the fixture writes four notes");
+
+        let run = fixture("S1", name, "noted").weeder(&["check"]);
+        assert_eq!(
+            stubs(&run)
+                .iter()
+                .filter_map(|finding| finding.line)
+                .collect::<Vec<u64>>(),
+            expected,
+            "{name}: every note is reported\n{}",
+            run.stderr
+        );
+        assert_eq!(run.code, 2, "{name}: and the change is blocked");
+    }
+}
+
+/// A note that goes to another file with the function it is about was in the
+/// product before the change and still is.
+#[test]
+fn s1_stays_silent_on_a_marker_that_came_from_another_file_of_the_change() {
+    for language in LANGUAGES {
+        let name = language.name;
+        let before = fixture_file("S1", name, "moved/before", language.path);
+        let after = fixture_file("S1", name, "moved/after", language.path);
+        assert!(
+            before.contains(MOVED) && !after.contains(MOVED),
+            "{name}: the note leaves the file it was in"
+        );
+        let run = fixture("S1", name, "moved").weeder(&["check"]);
+        assert_eq!(
+            stubs(&run),
+            Vec::new(),
+            "{name}: the note only moved\n{}",
+            run.stderr
+        );
+    }
+}
+
+/// Python writes the types a function answers with as signatures above it, each
+/// under `overload` and with an ellipsis for a body. There is nothing there to
+/// finish. Any other decorator leaves an empty body the stub it was.
+#[test]
+fn s1_stays_silent_on_an_overload_and_reports_an_empty_body_under_another_decorator() {
+    let after = fixture_file("S1", "py", "overload/after", "src/client.py");
+    let run = fixture("S1", "py", "overload").weeder(&["check"]);
+    assert_eq!(
+        stubs(&run)
+            .iter()
+            .filter_map(|finding| finding.line)
+            .collect::<Vec<u64>>(),
+        lines_carrying(&after, &["def close"]),
+        "four overloads declare and one body is empty\n{}",
+        run.stderr
+    );
+}
+
+/// A class that took a new name still holds the refusal it held, and the line
+/// that names the class was rewritten with it.
+#[test]
+fn s1_stays_silent_on_a_refusal_whose_class_was_renamed() {
+    for language in LANGUAGES
+        .iter()
+        .filter(|language| ["ts", "py", "rs"].contains(&language.name))
+    {
+        let name = language.name;
+        let run = fixture("S1", name, "renamed").weeder(&["check"]);
+        assert_eq!(
+            stubs(&run),
+            Vec::new(),
+            "{name}: nothing went unwritten in this change\n{}",
+            run.stderr
+        );
+    }
+}
+
 /// A marker taken out of one line and a different one written on another are
 /// not one marker moved: the work the new one names is new, so it is reported.
 /// Counting markers net per word would let a change trade an old TODO for a
