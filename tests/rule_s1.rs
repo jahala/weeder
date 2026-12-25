@@ -843,3 +843,29 @@ fn s1_leaves_a_stub_its_function_already_held_alone_and_reports_a_new_one() {
         }
     }
 }
+
+/// A function bound to a name is a function, so a body that does nothing is as
+/// empty there as under a declaration (#216). A value bound to a name has no
+/// body to be empty.
+#[test]
+fn s1_reads_the_body_of_a_function_bound_to_a_name() {
+    let repo = common::Repo::init();
+    repo.write(
+        "src/app.ts",
+        "import { load, limits } from \"./load\";\n\nstart(load, limits);\n",
+    );
+    repo.write("src/load.ts", "export const limits = { retries: 3 };\n");
+    repo.commit("the state the change starts from");
+    repo.write(
+        "src/load.ts",
+        "export const limits = {\n  undefined\n};\n\nexport const load = async (id: string) => {\n  return;\n};\n\nexport const loaded = limits.names.map((name) => {\n  return;\n});\n",
+    );
+    let run = repo.weeder(&["check"]);
+    let stubs: Vec<Option<u64>> = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "S1")
+        .map(|finding| finding.line)
+        .collect();
+    assert_eq!(stubs, [Some(6)], "{}", run.stdout);
+}

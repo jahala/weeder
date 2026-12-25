@@ -30,6 +30,7 @@ pub mod rules;
 pub mod sarif;
 pub mod session;
 pub mod settings;
+pub mod shape;
 pub mod shell;
 pub mod suite;
 pub mod suppress;

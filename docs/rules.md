@@ -60,6 +60,14 @@ first, on its own. `scan` judges the tree it is given, and reads the
 | `[guardrails] sections` | the headings of `AGENTS.md` and `CLAUDE.md` whose sections state this repository's law, beside the ones saying hard limits or non-negotiables, or opening with never, matched as words in any case | C1 |
 | `[[overrides]] paths` | the path patterns an override applies to, gitignore-style from the root | the rules it names |
 | `[[overrides]] rules` | a level per rule id under those paths, as `[rules]` spells them | the rules it names |
+| `[[shapes]] id` | the id the shape reports under and an allowance names: capital letters, then a number | the shape |
+| `[[shapes]] name` | what was found, as one line | the shape |
+| `[[shapes]] match` | the words that may not be written, matched as they are and never as a pattern | the shape |
+| `[[shapes]] in` | the part of a line they are looked for in: `code` when left out, `comment`, `literal` or `any` | the shape |
+| `[[shapes]] kind` | the kind of file it applies to: `prod`, `test`, `config`, `manifest`, `generated`, `guardrail`, `workflow` or `other`; every kind when left out | the shape |
+| `[[shapes]] paths` | the path patterns it applies under, gitignore-style from the root; every path when left out | the shape |
+| `[[shapes]] level` | `block` or `warn` | the shape |
+| `[[shapes]] message` | why it matters in this repository | the shape |
 
 `weeder check --scope <glob>` names the scope for one run and takes precedence
 over `[scope] allow`. A run given neither allows every path, so X2 has nothing
@@ -93,12 +101,43 @@ paths = ["docs/research/**", "docs/dogfood/**"]
 rules = { R1 = "off", R2 = "off" }
 ```
 
+`[[shapes]]` states an invariant only this repository knows. The rules below
+hold in any repository and cannot say that library code never prints here, or
+that one module alone reads the clock. A line of prose can say it, and nothing
+holds anybody to prose. A shape does:
+
+```toml
+[[shapes]]
+id = "L1"
+name = "A print in library code"
+kind = "prod"
+paths = ["src/**"]
+match = "print("
+level = "block"
+message = "logging goes through the logger here, and a print reaches nobody who runs the service."
+```
+
+`check` reports every line a change adds that writes those words, under the
+shape's own id, level and sentence, and a `Weeder-allow: L1` trailer allows it
+like any other finding. A line that was there already is left alone, so a shape
+can be declared while the tree still breaks it. The words are matched whole:
+`print(` leaves `pprint(` alone. With `in` left out they count in code only, so a
+comment or a string that mentions them is no finding, and `kind = "prod"` leaves
+out the tests a Rust file carries inside it.
+
+weeder never uses the letter `L` for a rule of its own, so ids under it stay
+free. The log marks a shape with `properties.origin` as `repository`, and
+`weeder rules` lists the shapes after its own rules, because weeder's
+calibration has measured the rules below and says nothing about yours. There is
+no pattern language on purpose. A shape that needs one belongs in a linter.
+
 A gate that can be told not to read its own law is no gate, so some patterns
 are refused in both keys, each with exit 3 naming the pattern and the way
 forward: an absolute path, a pattern that steps out with `..`, one that matches
 everything (`*`, `**`, `/`), and one that names a guardrail file, `weeder.toml`,
-`AGENTS.md`, `CLAUDE.md`, the hooks directory, `.github/workflows/`, the agent
-harness settings, or a path `[guardrails] paths` names. A guardrail file is
+`AGENTS.md`, `CLAUDE.md`, the hooks directory, a file a forge runs its checks
+from (C3 lists them), the agent harness settings, or a path `[guardrails] paths`
+names. A guardrail file is
 never excluded, whatever pattern covers it, so a pattern that reaches one only
 through a wildcard, `**/testdata/` against `.githooks/testdata/`, leaves it
 judged.
@@ -456,7 +495,7 @@ An added ignore pattern matches source or test paths of the repository's languag
 
 `check` · warns by default
 
-A file under `.github/workflows/` was added, edited or taken away; the change blocks where `[guardrails] paths` names the path.
+A file a forge runs its checks from was added, edited or taken away: anything under `.github/workflows/`, `.forgejo/workflows/` or `.gitea/workflows/`, a yaml file in `.circleci/` or `.buildkite/`, or `.gitlab-ci.yml`, `.travis.yml`, `appveyor.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml` or `Jenkinsfile` at the root. The change blocks where `[guardrails] paths` names the path.
 
 <a id="C4"></a>
 ## C4: A gate was loosened in its own settings

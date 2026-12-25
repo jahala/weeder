@@ -4,6 +4,7 @@ use crate::core::comment::{self, Page};
 use crate::core::finding::Finding;
 use crate::core::review::Approval;
 use crate::core::sarif::{self, Context, EXIT_COULD_NOT_RUN, RULES_DOC};
+use crate::core::shape::Shape;
 use crate::core::table;
 use crate::faces::check::{Output, Request};
 use crate::faces::{Answer, Untracked};
@@ -15,11 +16,12 @@ pub(super) fn write(
     request: &Request,
     root: &Path,
     approval: Option<&Approval>,
+    shapes: &[Shape],
 ) -> String {
     match &request.format {
         Output::Table => table::render(findings),
         Output::Sarif => {
-            let mut context = Context::new(&request.version);
+            let mut context = Context::new(&request.version).with_shapes(shapes);
             if fs::exists(&root.join(RULES_DOC)) {
                 context = context.with_docs_base(file_uri(root));
             }
@@ -29,7 +31,7 @@ pub(super) fn write(
         // checkout means nothing, so its rules link to weeder's own repository.
         Output::Markdown { links } => {
             let command = command(request);
-            comment::render(findings, &page(request, links, &command, approval))
+            comment::render(findings, &page(request, links, &command, approval, shapes))
         }
     }
 }
@@ -43,6 +45,7 @@ fn page<'a>(
     links: &'a Option<String>,
     command: &'a str,
     approval: Option<&'a Approval>,
+    shapes: &'a [Shape],
 ) -> Page<'a> {
     Page {
         version: &request.version,
@@ -50,6 +53,7 @@ fn page<'a>(
         links: links.as_deref(),
         command,
         approval,
+        shapes,
     }
 }
 
@@ -109,7 +113,7 @@ pub(super) fn could_not_run(request: &Request, reason: &str) -> Answer {
             // that judged nothing says so there too, with the reason.
             Output::Markdown { links } => {
                 let command = command(request);
-                comment::could_not_judge(reason, &page(request, links, &command, None))
+                comment::could_not_judge(reason, &page(request, links, &command, None, &[]))
             }
         },
         stderr: vec![reason.to_string()],

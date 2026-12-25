@@ -55,7 +55,7 @@ use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::hierarchy::{self, Hierarchy};
 use crate::core::read::{Definition, DefinitionKind, Outline};
 use crate::core::rules::check::Judgement;
-use crate::core::syntax::{words, Mask, Word};
+use crate::core::syntax::{is_identifier, words, Mask, Word};
 
 /// The words that mark work left for later, written as they are meant to be
 /// found: in capitals, so the same word in a sentence is prose and the shouted
@@ -348,7 +348,7 @@ fn same_function<'a>(change: &'a Change, function: &Definition) -> Option<&'a De
         earlier
             .iter()
             .copied()
-            .filter(|earlier| earlier.kind == DefinitionKind::Function)
+            .filter(|earlier| is_a_function(change.before.mask(), earlier))
     };
     functions()
         .find(|earlier| {
@@ -459,7 +459,7 @@ fn empty_bodies(lang: Lang, mask: &Mask, change: &Change) -> Vec<(u32, Stub)> {
     let added: Vec<u32> = change.added().map(|(line, _)| line).collect();
     let mut found = Vec::new();
     for definition in change.after.outline.flatten() {
-        if definition.kind != DefinitionKind::Function {
+        if !is_a_function(mask, definition) {
             continue;
         }
         let Some((line, statement)) = does_nothing(lang, mask, definition) else {
@@ -479,6 +479,44 @@ fn empty_bodies(lang: Lang, mask: &Mask, change: &Change) -> Vec<(u32, Stub)> {
         found.push((line, Stub::empty_body(&definition.name, &statement)));
     }
     found
+}
+
+/// Whether a definition is a function: one declared, or a name one is bound to,
+/// `const load = async (id) => {`. The value has to be the function itself. A
+/// value computed with one, `const ids = rows.map((row) => {`, is not.
+fn is_a_function(mask: &Mask, definition: &Definition) -> bool {
+    if definition.kind == DefinitionKind::Function {
+        return true;
+    }
+    if !definition.kind.can_be_called() {
+        return false;
+    }
+    let code = mask.code(definition.start_line);
+    let Some(value) = bound_value(&code) else {
+        return false;
+    };
+    let value = value.strip_prefix("async ").unwrap_or(value).trim_start();
+    if ["function", "func"].iter().any(|word| {
+        value
+            .strip_prefix(word)
+            .is_some_and(|rest| !rest.starts_with(is_identifier))
+    }) {
+        return true;
+    }
+    // An arrow takes one bare name, or a list that opens the value.
+    let after_name = value.trim_start_matches(is_identifier);
+    value.starts_with(['(', '<'])
+        || (after_name.len() < value.len() && after_name.trim_start().starts_with("=>"))
+}
+
+/// What a declaration's line binds its name to, past the `=` that is no part of
+/// an arrow or a comparison.
+fn bound_value(code: &str) -> Option<&str> {
+    code.match_indices('=')
+        .find(|(at, _)| {
+            !code[at + 1..].starts_with(['>', '=']) && !code[..*at].ends_with(['=', '!', '<', '>'])
+        })
+        .map(|(at, _)| code[at + 1..].trim_start())
 }
 
 /// The one statement a function's body holds and the line it is written on,

@@ -1,0 +1,3 @@
+pool: default
+steps:
+  - script: npm test

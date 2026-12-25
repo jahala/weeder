@@ -15,6 +15,7 @@ use crate::core::finding::{Detection, Finding};
 use crate::core::hierarchy::Hierarchy;
 use crate::core::read::CallerSite;
 use crate::core::rules::report;
+use crate::core::shape;
 use crate::core::suite::retired::{Elsewhere, Retired};
 
 pub mod c1;
@@ -163,7 +164,8 @@ const DETECTORS: &[(&str, Detector)] = &[
     ("G3", g3::evaluate),
 ];
 
-/// Every enabled detector's findings, in catalogue order, at the configured level.
+/// Every enabled detector's findings, in catalogue order, at the configured
+/// level, and then what the repository's own shapes found.
 pub fn evaluate(judged: &Judgement) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (id, detect) in DETECTORS {
@@ -172,5 +174,6 @@ pub fn evaluate(judged: &Judgement) -> Vec<Finding> {
         };
         findings.extend(report(rule, judged.config, || detect(judged)));
     }
+    findings.extend(shape::judge(judged.changes, &judged.config.shapes));
     findings
 }

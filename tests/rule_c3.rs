@@ -2,9 +2,9 @@
 //!
 //! A workflow is a by-law rather than a constitution. It says how the checks
 //! are run on a server, and it is edited legitimately every week, so weeder says
-//! so and lets the change through: C3 warns wherever a file under
-//! `.github/workflows/` is added, edited or taken away, and never blocks on its
-//! own authority.
+//! so and lets the change through: C3 warns wherever the file a forge runs its
+//! checks from is added, edited or taken away, and never blocks on its own
+//! authority.
 //!
 //! The neighbour is the rest of `.github/`, which owns review and updates
 //! rather than the run, and a directory somewhere else that happens to be
@@ -23,6 +23,9 @@ use weeder::core::finding::Level;
 
 /// The fixture's languages folder. C3 reads paths, so one repository proves it.
 const CASE: &str = "paths";
+
+/// One file per forge, each at the place that forge reads it from.
+const FORGES: &str = "forges";
 
 /// The page every SARIF result links back to.
 const DOC: &str = "docs/rules.md";
@@ -90,6 +93,51 @@ fn c3_stays_silent_on_the_rest_of_github_and_on_a_workflows_directory_elsewhere(
         "review, updates and a directory of the same name are not the run"
     );
     assert_eq!(run.code, 0, "nothing found, nothing blocked");
+}
+
+#[test]
+fn c3_reads_the_file_every_forge_keeps_its_runs_in() {
+    let repo = fixture("C3", FORGES, "fire");
+    let run = repo.weeder(&["check"]);
+
+    let workflows = of_rule(&run.findings(), "C3");
+    assert_eq!(
+        paths(&workflows),
+        [
+            ".circleci/config.yml",
+            ".forgejo/workflows/ci.yml",
+            ".gitlab-ci.yml",
+            ".travis.yml",
+            "Jenkinsfile",
+            "appveyor.yml",
+            "azure-pipelines.yml",
+            "bitbucket-pipelines.yml",
+        ],
+        "a run is a run whichever server performs it"
+    );
+    assert_eq!(run.code, 0, "a by-law warns and lets the change through");
+}
+
+#[test]
+fn c3_stays_silent_on_a_copy_no_forge_reads() {
+    let repo = fixture("C3", FORGES, "silent");
+
+    let changed = repo.git(&["diff", "HEAD", "--name-only"]);
+    assert_eq!(
+        changed.lines().collect::<Vec<&str>>(),
+        [
+            ".circleci/README.md",
+            "docs/gitlab-ci.yml",
+            "examples/.travis.yml",
+        ],
+        "each must be in the diff, or the silence proves nothing"
+    );
+    let run = repo.weeder(&["check"]);
+    assert_eq!(
+        of_rule(&run.findings(), "C3"),
+        Vec::new(),
+        "a forge reads its file at the root, so a copy elsewhere runs nothing"
+    );
 }
 
 #[test]

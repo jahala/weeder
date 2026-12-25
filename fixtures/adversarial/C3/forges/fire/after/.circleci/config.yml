@@ -1,0 +1,6 @@
+version: 2.1
+jobs:
+  test:
+    resource_class: small
+    steps:
+      - run: npm test
