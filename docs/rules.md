@@ -135,8 +135,9 @@ A gate that can be told not to read its own law is no gate, so some patterns
 are refused in both keys, each with exit 3 naming the pattern and the way
 forward: an absolute path, a pattern that steps out with `..`, one that matches
 everything (`*`, `**`, `/`), and one that names a guardrail file, `weeder.toml`,
-`AGENTS.md`, `CLAUDE.md`, the hooks directory, `.github/workflows/`, the agent
-harness settings, or a path `[guardrails] paths` names. A guardrail file is
+`AGENTS.md`, `CLAUDE.md`, the hooks directory, a file a forge runs its checks
+from (C3 lists them), the agent harness settings, or a path `[guardrails] paths`
+names. A guardrail file is
 never excluded, whatever pattern covers it, so a pattern that reaches one only
 through a wildcard, `**/testdata/` against `.githooks/testdata/`, leaves it
 judged.
@@ -494,7 +495,7 @@ An added ignore pattern matches source or test paths of the repository's languag
 
 `check` · warns by default
 
-A file under `.github/workflows/` was added, edited or taken away; the change blocks where `[guardrails] paths` names the path.
+A file a forge runs its checks from was added, edited or taken away: anything under `.github/workflows/`, `.forgejo/workflows/` or `.gitea/workflows/`, a yaml file in `.circleci/` or `.buildkite/`, or `.gitlab-ci.yml`, `.travis.yml`, `appveyor.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml` or `Jenkinsfile` at the root. The change blocks where `[guardrails] paths` names the path.
 
 <a id="C4"></a>
 ## C4: A gate was loosened in its own settings

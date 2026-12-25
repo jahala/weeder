@@ -1,0 +1,4 @@
+test:
+  retry: 1
+  script:
+    - npm test

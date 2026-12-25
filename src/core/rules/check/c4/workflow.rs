@@ -2,7 +2,7 @@
 //! taken out of it.
 
 use crate::core::change::{Change, Side};
-use crate::core::classify::{classify_file, FileKind};
+use crate::core::classify::FileKind;
 use crate::core::finding::{Detection, Level, Message, Region, Stamp};
 use crate::core::rules::check::c4::command::{checks, Check};
 use crate::core::rules::check::Judgement;
@@ -46,12 +46,11 @@ pub(super) enum Forge {
 }
 
 pub(super) fn forge(path: &str) -> Option<Forge> {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let yaml = name.ends_with(".yml") || name.ends_with(".yaml");
-    if yaml && classify_file(path, "").kind == FileKind::Workflow {
-        return Some(Forge::Steps);
+    if path == ".gitlab-ci.yml" || path == ".gitlab-ci.yaml" {
+        return Some(Forge::Scripts);
     }
-    (path == ".gitlab-ci.yml" || path == ".gitlab-ci.yaml").then_some(Forge::Scripts)
+    let yaml = path.ends_with(".yml") || path.ends_with(".yaml");
+    (yaml && path.starts_with(".github/workflows/")).then_some(Forge::Steps)
 }
 
 /// One step of a workflow: the job it runs in and its place there, the lines

@@ -255,7 +255,7 @@ const CATALOGUE: &[Rule] = &[
         face: Face::Check,
         default_level: Level::Warn,
         short_description: "A workflow was changed",
-        full_description: "A file under `.github/workflows/` was added, edited or taken away; the change blocks where `[guardrails] paths` names the path.",
+        full_description: "A file a forge runs its checks from was added, edited or taken away: anything under `.github/workflows/`, `.forgejo/workflows/` or `.gitea/workflows/`, a yaml file in `.circleci/` or `.buildkite/`, or `.gitlab-ci.yml`, `.travis.yml`, `appveyor.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml` or `Jenkinsfile` at the root. The change blocks where `[guardrails] paths` names the path.",
         network: Network::None,
     },
     Rule {
