@@ -2,7 +2,7 @@
 # See: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 #
 # Ecosystems present in weeder:
-#   - cargo  (root Cargo.toml, the binary crate; tilth-core is a git dependency pinned by rev and is bumped by hand)
+#   - cargo  (root Cargo.toml, the binary crate; tilth-core is pinned to one exact version, and its bump is merged with the recall and calibration it moves)
 #   - rust-toolchain (rust-toolchain.toml, the one Rust version)
 #   - npm    (npm/package.json, the download wrapper)
 #   - github-actions (workflow action versions)

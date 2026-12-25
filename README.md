@@ -58,7 +58,7 @@ install -m 755 weeder ~/.local/bin/weeder
 
 The windows tarball holds `weeder.exe`. The release page is the install. The crate on
 crates.io and the npm wrapper (`@plotplot/weeder`) publish from the same release workflow, run by
-hand on a tag with `publish` set, once crates.io takes `tilth-core` and npm has a publisher.
+hand on a tag with `publish` set, once npm has a publisher.
 
 ## Switch it on
 

@@ -60,7 +60,7 @@ So the wall is CI running `weeder check --base <protected branch> --strict` from
 
 ## 7. Deployment and install
 
-Release tarballs for five targets, each with a SHA-256, from `.github/workflows/release.yml`. The crate and the npm wrapper have never published: `tilth-core` is a git dependency (issue #45) and the npm token is empty. Until both work, the tarball is the only install, and `garden.json`, `npm/install.js` and `examples/ci/github.yml` must not point anywhere else.
+Release tarballs for five targets, each with a SHA-256, from `.github/workflows/release.yml`. The crate and the npm wrapper have never published. Nothing in the crate stands in the way since `tilth-core` came from crates.io (issue #45), and it goes out with the next release; the npm token is still empty. Until both work, the tarball is the only install, and `garden.json`, `npm/install.js` and `examples/ci/github.yml` must not point anywhere else.
 
 ## 8. Security baseline
 

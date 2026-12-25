@@ -25,7 +25,6 @@ pub enum DefinitionKind {
     Export,
     Property,
     Module,
-    Other,
 }
 
 /// One named thing a file declares, with the lines it occupies and whatever it

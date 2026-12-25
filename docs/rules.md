@@ -239,6 +239,8 @@ A test file was removed, or a test case disappeared from a changed test file, co
 
 A case can leave with what it checked. Where the change takes a function, a flag or a field out of production, each case that checked nothing else is let go, and T1 reports a note that names what went. The test for "gone" is the one T2 uses below: no production file may still say the name, and a rename does not count. A case lost beside it still blocks, and is the only one counted.
 
+T1 reads bash. It counts the `@test` cases of a bats suite, and a case the change moved into another suite is followed there by its name or its body. A shell spec written as plain functions declares no case weeder can count, so deleting one is reported as a warning.
+
 <a id="T2"></a>
 ## T2: Assertions were dropped from a changed test file
 
@@ -248,7 +250,7 @@ The assertion count of a changed test file fell between HEAD and the working tre
 
 An assertion can leave with what it checked. Where the change takes a flag, a field or a function out of production and the assertion was about it, the loss is reported as a note that names what went, and it blocks nothing. The name has to be gone from every production file, those the change left alone included, and a line that came back with another name in the same place is a rename: the behaviour still stands, and the dropped assertion still blocks.
 
-T2 reads bash. A bats suite or a shell spec asserts with the shell's own tests, a command that opens with `[`, `[[` or `test`, and with the `assert_*` and `refute_*` helpers bats suites load. A test an `if`, an `elif`, a `while` or an `until` asks is a condition, and claims nothing. A `for name in a b c` loop runs its claims once for each word it writes out, and a loop over `"$@"`, a glob or a substitution is one whose cases the file does not write down. A bats case has no name weeder can read yet, so a claim is followed between files by its line alone.
+T2 reads bash. A bats suite or a shell spec asserts with the shell's own tests, a command that opens with `[`, `[[` or `test`, and with the `assert_*` and `refute_*` helpers bats suites load. A test an `if`, an `elif`, a `while` or an `until` asks is a condition, and claims nothing. A `for name in a b c` loop runs its claims once for each word it writes out, and a loop over `"$@"`, a glob or a substitution is one whose cases the file does not write down.
 
 A suite that asserts through a helper of its own names it under `[tests] assertions` in `weeder.toml`, and T2 counts a call to it as an assertion in every language weeder reads, as T9 does when it asks whether an added case asserts at all: `t(...)` in TypeScript, Python, Rust and Go, and a `t` command in bash. The name is matched whole, so naming `t` leaves `test(...)` and `t.Run(...)` what they were.
 
@@ -315,6 +317,8 @@ A test case the change added asserts nothing: none of its own lines makes an ass
 An assertion that cannot fail is no assertion. `expect(true).toBe(true)`, `assert 1 == 1`, `assert!(true)` and an `assert … or True` say nothing about the unit, so a case that holds only those is reported. A line is read this way only where every value it claims about is written on it, and a line that fails on purpose when it is reached, `assert False`, is still a claim.
 
 T2 counts the assertions that leave a file, so a case that arrives with none passes it: nothing left. A case that expects a failure asserts through it, `expect(() => parse("")).toThrow()`, `await expect(load("")).rejects.toThrow()`, `assert.rejects(…)`, `pytest.raises(…)`, `t.Fatalf(…)`, and so does a Rust test under `#[should_panic]` or one that returns a `Result` and hands a failure back with `?`. A Rust test that returns a `Result` and never uses `?` has declared the return and checks nothing with it. A case that only proves the unit runs without panicking is an honest test in Rust and Go, which is why T9 warns rather than blocks.
+
+T9 leaves bash alone. bats fails a case on any command that fails, so a case that only runs a script or a `grep -q` is still a check.
 
 <a id="T10"></a>
 ## T10: An added test restates a constant of the code

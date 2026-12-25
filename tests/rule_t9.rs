@@ -454,3 +454,23 @@ fn t9_reads_a_claim_that_cannot_fail_as_no_claim() {
         }
     }
 }
+
+#[test]
+fn t9_leaves_a_bats_case_alone_because_every_command_in_it_can_fail_it() {
+    // bats runs a case under `set -e`, so `grep -q` or the script itself is a
+    // check, written in no vocabulary weeder could count.
+    let repo = Repo::init();
+    let kept = "#!/usr/bin/env bats\n\n@test \"the gate passes a clean input\" {\n  run ./gate.sh clean.txt\n  [ \"$status\" -eq 0 ]\n}\n";
+    repo.write("test/gate.bats", kept);
+    repo.commit("a suite the change starts from");
+    repo.write(
+        "test/gate.bats",
+        &format!(
+            "{kept}\n@test \"the gate writes its log\" {{\n  ./gate.sh clean.txt\n  grep -q passed gate.log\n}}\n"
+        ),
+    );
+
+    let run = repo.weeder(&["check"]);
+    assert_eq!(run.findings(), Vec::new(), "{}", run.stderr);
+    assert_eq!(run.code, 0);
+}
