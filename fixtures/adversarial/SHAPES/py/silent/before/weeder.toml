@@ -1,0 +1,9 @@
+[[shapes]]
+id = "L1"
+name = "A clock read outside the clock module"
+kind = "prod"
+paths = ["src/**"]
+match = "time.time("
+in = "code"
+level = "block"
+message = "a time read here cannot be fixed in a test, so the case that needs it waits on the wall."

@@ -3,12 +3,19 @@
 //! Every rule, its default level, the face it belongs to, what it may reach
 //! over the network, and the one line it reports, under a header naming each
 //! column. The levels are read from `Config::default()`, so this face and the
-//! judgement can never drift apart.
+//! judgement can never drift apart. Run inside a repository that declares
+//! shapes of its own, it prints those after the catalogue and marks them.
 
-use crate::core::catalogue::{self, Face, Rule};
+use crate::core::catalogue::{self, Face, Network, Rule};
+use crate::core::config::CONFIG_FILE;
 use crate::core::config::{Config, RuleSetting};
-use crate::core::sarif::EXIT_CLEAN;
+use crate::core::finding::Level;
+use crate::core::sarif::{EXIT_CLEAN, EXIT_COULD_NOT_RUN, REPOSITORY, TOOL_NAME};
+use crate::core::shape::Shape;
+use crate::faces::law::read_config;
 use crate::faces::Answer;
+use crate::seams::git;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -16,20 +23,39 @@ pub enum Format {
     Json,
 }
 
-pub fn run(format: Format) -> Answer {
+/// The catalogue is weeder's and prints whatever the repository's law says,
+/// because the refusal of a rule id weeder does not know sends its reader here.
+/// A law that cannot be read is still a list with the shapes missing, so the
+/// run says which and leaves as one that could not finish.
+pub fn run(format: Format, cwd: &Path) -> Answer {
+    // Outside a repository there is no law to read, and the catalogue is all.
+    let (shapes, refused) = match git::repository_root(cwd).map(|root| read_config(&root, None)) {
+        Ok(Ok(config)) => (config.shapes, None),
+        Ok(Err(reason)) => (Vec::new(), Some(reason)),
+        Err(_) => (Vec::new(), None),
+    };
+    Answer {
+        code: match refused {
+            Some(_) => EXIT_COULD_NOT_RUN,
+            None => EXIT_CLEAN,
+        },
+        stdout: written(format, &shapes),
+        stderr: refused.into_iter().collect(),
+    }
+}
+
+/// The catalogue as `weeder rules` prints it, and after it the shapes a
+/// repository declared.
+pub fn written(format: Format, shapes: &[Shape]) -> String {
     let defaults = Config::default();
     let rows: Vec<Row> = catalogue::rules()
         .iter()
         .map(|rule| row(rule, &defaults))
+        .chain(shapes.iter().map(declared))
         .collect();
-
-    Answer {
-        code: EXIT_CLEAN,
-        stdout: match format {
-            Format::Table => table(&rows),
-            Format::Json => json(&rows),
-        },
-        stderr: Vec::new(),
+    match format {
+        Format::Table => table(&rows),
+        Format::Json => json(&rows),
     }
 }
 
@@ -40,6 +66,8 @@ struct Row {
     network: String,
     finding: String,
     description: String,
+    /// Who the rule belongs to: weeder, or the repository that declared it.
+    origin: &'static str,
 }
 
 fn row(rule: &Rule, defaults: &Config) -> Row {
@@ -50,6 +78,23 @@ fn row(rule: &Rule, defaults: &Config) -> Row {
         network: rule.network.spelled(),
         finding: rule.short_description.to_string(),
         description: rule.full_description.to_string(),
+        origin: TOOL_NAME,
+    }
+}
+
+fn declared(shape: &Shape) -> Row {
+    Row {
+        id: shape.id.clone(),
+        level: match shape.level {
+            Level::Block => "block",
+            Level::Warn | Level::Note => "warn",
+        }
+        .to_string(),
+        face: face_word(Face::Check).to_string(),
+        network: Network::None.spelled(),
+        finding: shape.name.clone(),
+        description: shape.described(),
+        origin: REPOSITORY,
     }
 }
 
@@ -96,12 +141,16 @@ fn table(rows: &[Row]) -> String {
     };
     let mut table = line(id, level, face, network, finding);
     for row in rows {
+        let finding = match row.origin {
+            REPOSITORY => format!("{} (declared in {CONFIG_FILE})", row.finding),
+            _ => row.finding.clone(),
+        };
         table.push_str(&line(
             &row.id,
             &row.level,
             &row.face,
             &row.network,
-            &row.finding,
+            &finding,
         ));
     }
     table
@@ -118,6 +167,7 @@ fn json(rows: &[Row]) -> String {
                 "network": row.network,
                 "finding": row.finding,
                 "description": row.description,
+                "origin": row.origin,
             })
         })
         .collect();

@@ -20,10 +20,12 @@
 
 use crate::core::backticks::closing;
 use crate::core::catalogue;
+use crate::core::config::CONFIG_FILE;
 use crate::core::finding::{Finding, Level};
 use crate::core::prose::counted;
 use crate::core::review::Approval;
 use crate::core::sarif::{help_uri, parts, rank, sarif_level};
+use crate::core::shape::Shape;
 use crate::core::suppress::{Suppression, SuppressionSource, MARKER as LINE_MARKER, TRAILER};
 
 /// The first line of every body: html a reader never sees, and the line the
@@ -50,6 +52,8 @@ pub struct Page<'a> {
     pub command: &'a str,
     /// The approval that accepted the judged change's trailers, where one did.
     pub approval: Option<&'a Approval>,
+    /// The rules the judged repository declared for itself.
+    pub shapes: &'a [Shape],
 }
 
 /// The findings as a comment.
@@ -170,6 +174,7 @@ fn item(finding: &Finding, standing: &Standing, page: &Page) -> String {
     let rule = catalogue::rules()
         .iter()
         .find(|known| known.id == finding.rule);
+    let shape = page.shapes.iter().find(|shape| shape.id == finding.rule);
     let shown = match standing {
         Standing::Open | Standing::Waiting(_) => word(finding.level).to_string(),
         Standing::Allowed(suppression) => format!("{}, allowed", original(finding, suppression)),
@@ -177,17 +182,24 @@ fn item(finding: &Finding, standing: &Standing, page: &Page) -> String {
             format!("{}, accepted", original(finding, suppression))
         }
     };
-    let headline = match rule {
-        Some(rule) => format!(
+    let headline = match (rule, shape) {
+        (Some(rule), _) => format!(
             "**{}** · {shown} · [{}]({})",
             text(rule.short_description),
             code(rule.id),
             help_uri(&docs(page), rule.id),
         ),
-        // The ids the catalogue does not hold are weeder's notes about the run
+        // The repository's own rule has no section on weeder's page to link.
+        (None, Some(shape)) => format!(
+            "**{}** · {shown} · {}, declared in {}",
+            text(&shape.name),
+            code(&shape.id),
+            code(CONFIG_FILE),
+        ),
+        // The ids neither of them holds are weeder's notes about the run
         // itself, the files it set aside or could not read: no rule, no
         // section, and no judgement to call wrong.
-        None => format!("**A note on this run** · {shown} · {}", code(&finding.rule)),
+        (None, None) => format!("**A note on this run** · {shown} · {}", code(&finding.rule)),
     };
 
     let mut lines = vec![headline, place(finding, page.links)];

@@ -260,7 +260,7 @@ fn judge(request: &Request) -> Result<Verdict, String> {
     Ok(Verdict {
         answer: Answer {
             code,
-            stdout: write(&findings, request, &root, approval.as_ref()),
+            stdout: write(&findings, request, &root, approval.as_ref(), &config.shapes),
             stderr: malformed
                 .iter()
                 .map(complaint)

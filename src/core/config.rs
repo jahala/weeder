@@ -5,6 +5,7 @@ use crate::core::catalogue::{self, Face, Rule};
 use crate::core::classify;
 use crate::core::finding::Level;
 use crate::core::pattern;
+use crate::core::shape::{self, RawShape, Shape};
 
 /// The name of the file a repository states its law in.
 pub const CONFIG_FILE: &str = "weeder.toml";
@@ -85,6 +86,9 @@ pub struct Config {
     /// a claim wherever a test file makes it, in every language. T2 and T9 read
     /// them.
     pub test_assertions: Vec<String>,
+    /// `[[shapes]]`: the rules this repository declares for itself, in the
+    /// order written. `check` judges them beside the catalogue.
+    pub shapes: Vec<Shape>,
 }
 
 /// One `[[overrides]]` table: the levels it writes for the rules it names,
@@ -182,6 +186,7 @@ impl Default for Config {
             guardrail_paths: Vec::new(),
             guardrail_sections: Vec::new(),
             test_assertions: Vec::new(),
+            shapes: Vec::new(),
         }
     }
 }
@@ -247,6 +252,7 @@ pub fn parse_config(input: Option<&str>) -> Result<Config, ConfigError> {
         )?;
         stated(&mut config.test_assertions, tests.assertions);
     }
+    config.shapes = shape::read(raw.shapes.unwrap_or_default())?;
     config.overrides = raw
         .overrides
         .unwrap_or_default()
@@ -537,6 +543,7 @@ struct RawConfig {
     guardrails: Option<RawGuardrails>,
     tests: Option<RawTests>,
     overrides: Option<Vec<RawOverride>>,
+    shapes: Option<Vec<RawShape>>,
 }
 
 #[derive(Debug, Deserialize)]
