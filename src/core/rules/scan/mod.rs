@@ -23,6 +23,7 @@ pub mod r3;
 pub mod r4;
 pub mod r5;
 pub mod r6;
+pub mod r7;
 
 type Detector = fn(&Tree, &Config) -> Vec<Detection>;
 
@@ -34,6 +35,7 @@ const DETECTORS: &[(&str, Detector)] = &[
     ("R4", r4::evaluate),
     ("R5", r5::evaluate),
     ("R6", r6::evaluate),
+    ("R7", r7::evaluate),
 ];
 
 /// Every enabled detector's findings, in catalogue order, at the configured

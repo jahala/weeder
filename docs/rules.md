@@ -48,8 +48,8 @@ first, on its own. `scan` judges the tree it is given, and reads the
 | `[scope] exclude` | the path patterns no rule reads, gitignore-style from the root | all of them, on both faces |
 | `[deps] layers` | a layer name to the path globs that belong to it | D2 |
 | `[deps] allow` | the `{ from, to }` pairs an import may run between | D2 |
-| `[entrypoints] cli` | the modules that are the command line itself, where printing is the product and what they export is the command line's to call | S3, S4 |
-| `[entrypoints] loaded` | the path globs of files another program loads by the path it is given, whose exports are that program's to call | R2, S4 |
+| `[entrypoints] cli` | the modules that are the command line itself, where printing is the product and what they export is the command line's to call | S3, S4, R7 |
+| `[entrypoints] loaded` | the path globs of files another program loads by the path it is given, whose exports are that program's to call | R2, R7, S4 |
 | `[thresholds] todo_age_days` | how old a work marker may get | R3 |
 | `[thresholds] dependency_lag` | how far behind a pin may fall | R4 |
 | `[docs] commands` | the programs whose own `--help` a cited command and its flags are resolved against | R1 |
@@ -599,3 +599,21 @@ A test file the tree holds is one the runner's settings never collect, named onc
 `scan` · on by default
 
 A text file the tree holds carries a control character other than tab, newline and carriage return, named once per file and character at the first line it stands on. It is the tree-state twin of G3, so a file that arrived with a NUL, and that git has shown as binary ever since, is named without waiting for a change to it.
+
+<a id="R7"></a>
+## R7: A module is reachable from no entry point
+
+`scan` · on by default
+
+A production module that no entry point of the repository leads to, by the imports, quoted paths and manifests weeder can follow. It is named where the file only declares things and at least half of the modules around it are reached, which is what sets a module left behind apart from a folder of samples or scripts. One its own tests still reach says so. An entry point is a file its language or its manifest opens, and one `[entrypoints] cli` or `loaded` names.
+
+R2 asks whether a symbol is referenced, and a test's reference counts, so a refactor
+can leave a whole module behind with its suite still green. R7 walks from where the
+repository is entered instead. Where a name could mean two files it reaches both, so
+what R7 names has no way in that weeder can see. A framework that opens files by where
+they sit has one it cannot see: name those files under `[entrypoints] loaded`.
+
+```toml
+[entrypoints]
+loaded = ["src/routes/**"]
+```
