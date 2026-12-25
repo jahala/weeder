@@ -7,16 +7,24 @@ members = ["xtask"]
 name = "weeder"
 version = "0.6.0"
 edition = "2021"
+description = "The judge of the diff, refuses deleted tests, skips, stubs, swallowed errors and secrets, as SARIF"
+license = "MIT"
 repository = "https://github.com/jahala/weeder"
+keywords = ["sarif", "code-review", "git-hooks", "static-analysis", "ai-agents"]
+categories = ["command-line-utilities", "development-tools"]
+# The source and its papers. The specimens and the tests that read them are
+# three thousand files that no build of weeder needs.
+include = ["/src/**", "/README.md", "/LICENSE"]
 
 [[bin]]
 name = "weeder"
 path = "src/main.rs"
 
 [dependencies]
-# The parsing substrate, pinned by rev: weeder reads code through tilth-core and
-# parses nothing itself. Upgrades move this one line.
-tilth-core = { git = "https://github.com/jahala/tilth", rev = "4bfce427dbbfb054dbf3785eb0f60b6843635bbc" }
+# The parsing substrate, pinned to one exact version: weeder reads code through
+# tilth-core and parses nothing itself, so a newer one can move a finding and is
+# taken on purpose, with the recall and calibration it changes.
+tilth-core = "=0.16.1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

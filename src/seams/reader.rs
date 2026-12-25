@@ -16,18 +16,13 @@ use std::path::{Path, PathBuf};
 use tilth_core::{
     detect_file_type, extract_imports, find_callers_batch, get_outline_entries, is_external,
     resolve_related_files_with_content, test_entries, BloomFilterCache, FileType, OutlineEntry,
-    OutlineKind, TestKind,
+    OutlineKind, TestKind, Walk, WalkConfig,
 };
 
 use crate::core::classify::{classify_file, Lang};
 use crate::core::read::{
     CallerSite, Definition, DefinitionKind, Import, Outline, TestShape, TestUnit, TestUnitKind,
 };
-
-/// How many call sites one search collects before it stops walking. A rule that
-/// names a blast radius has what it needs long before this; the limit is what
-/// keeps a symbol called everywhere from turning a check into a survey.
-const CALLER_LIMIT: usize = 200;
 
 /// Reading failed on the way to the answer. The scope travels with the message,
 /// so a face can say which tree weeder could not walk.
@@ -190,32 +185,41 @@ fn within(scope: &Path, found: &Path) -> PathBuf {
 /// runs of weeder produce the same findings in the same order.
 ///
 /// The walk honours the ignore files the tree carries, so a build directory is
-/// not a blast radius.
+/// not a blast radius. It runs to the end: one that stopped at a count would
+/// miss whichever callers its threads had not reached, and a rule that says
+/// nobody calls a name has to have looked everywhere.
 pub fn callers(symbols: &BTreeSet<String>, scope: &Path) -> Result<Vec<CallerSite>, ReadError> {
     if symbols.is_empty() {
         return Ok(Vec::new());
     }
 
     let targets: HashSet<String> = symbols.iter().cloned().collect();
-    let bloom = BloomFilterCache::new();
-    let found =
-        find_callers_batch(&targets, scope, &bloom, None, CALLER_LIMIT).map_err(|error| {
-            ReadError {
-                scope: scope.display().to_string(),
-                message: error.to_string(),
-            }
-        })?;
+    let walk = Walk::new(
+        scope,
+        WalkConfig {
+            respect_gitignore: true,
+            ..WalkConfig::default()
+        },
+    );
+    let found = find_callers_batch(&targets, walk, &BloomFilterCache::new(), None, |sites| {
+        // One file's sites, with nothing kept of the file they were read from.
+        sites
+            .into_iter()
+            .map(|(symbol, site)| CallerSite {
+                symbol,
+                path: within(scope, &site.path),
+                line: site.line,
+                calling_function: site.calling_function,
+                call_text: site.call_text.trim().to_string(),
+            })
+            .collect::<Vec<CallerSite>>()
+    })
+    .map_err(|error| ReadError {
+        scope: scope.display().to_string(),
+        message: error.to_string(),
+    })?;
 
-    let mut sites: Vec<CallerSite> = found
-        .into_iter()
-        .map(|(symbol, site)| CallerSite {
-            symbol,
-            path: within(scope, &site.path),
-            line: site.line,
-            calling_function: site.calling_function,
-            call_text: site.call_text.trim().to_string(),
-        })
-        .collect();
+    let mut sites: Vec<CallerSite> = found.per_file.into_iter().flatten().collect();
     sites.sort_by(|left, right| {
         (&left.path, left.line, &left.symbol, &left.calling_function).cmp(&(
             &right.path,
@@ -247,8 +251,7 @@ fn definition(entry: OutlineEntry) -> Definition {
 }
 
 /// tilth's word for a declaration, in weeder's own vocabulary. A binding that
-/// cannot be reassigned is a constant here whichever keyword declared it, and
-/// the two kinds no grammar emits arrive as `Other` rather than as a promise.
+/// cannot be reassigned is a constant here whichever keyword declared it.
 fn definition_kind(kind: OutlineKind) -> DefinitionKind {
     match kind {
         OutlineKind::Import => DefinitionKind::Import,
@@ -263,7 +266,6 @@ fn definition_kind(kind: OutlineKind) -> DefinitionKind {
         OutlineKind::Export => DefinitionKind::Export,
         OutlineKind::Property => DefinitionKind::Property,
         OutlineKind::Module => DefinitionKind::Module,
-        OutlineKind::TestSuite | OutlineKind::TestCase => DefinitionKind::Other,
     }
 }
 

@@ -107,7 +107,6 @@ impl Retired {
                             DefinitionKind::Import
                                 | DefinitionKind::Export
                                 | DefinitionKind::Variable
-                                | DefinitionKind::Other
                         )
                     })
                     .filter(|definition| removed.contains(&definition.start_line))

@@ -947,18 +947,18 @@ fn t1_still_blocks_a_case_gone_beside_a_table_it_cannot_count_that_did_not_chang
 
 #[test]
 fn a_deleted_test_file_whose_cases_weeder_cannot_count_is_a_warning_not_silence() {
-    // A bats suite's cases are not read yet (jahala/tilth#318), so the file
-    // counts as no cases at all. Deleting it took a suite out of the run all
-    // the same, and saying nothing about that is the one wrong answer. weeder
-    // cannot say how much went, so it warns rather than blocks: a person reads
-    // whether the file held tests or only helped them.
+    // A shell spec written as functions declares no case weeder can read, so the
+    // file counts as no cases at all. Deleting it took a suite out of the run
+    // all the same, and saying nothing about that is the one wrong answer.
+    // weeder cannot say how much went, so it warns rather than blocks: a person
+    // reads whether the file held tests or only helped them.
     let repo = common::Repo::init();
     repo.write(
-        "test/check.bats",
-        "@test \"the gate refuses an empty input\" {\n  run ./check.sh \"\"\n  [ \"$status\" -eq 1 ]\n}\n",
+        "test/check_test.sh",
+        "refuses_an_empty_input() {\n  ./check.sh \"\"\n  [ \"$?\" -eq 1 ]\n}\n\nrefuses_an_empty_input\n",
     );
     repo.commit("a suite the change starts from");
-    std::fs::remove_file(repo.root().join("test/check.bats")).expect("the suite is deleted");
+    std::fs::remove_file(repo.root().join("test/check_test.sh")).expect("the suite is deleted");
 
     let run = repo.weeder(&["check"]);
     let t1: Vec<common::Finding> = run
@@ -976,13 +976,52 @@ fn a_deleted_test_file_whose_cases_weeder_cannot_count_is_a_warning_not_silence(
         t1[0].level, "warning",
         "an uncounted fall is read by a person"
     );
-    assert_eq!(t1[0].path, "test/check.bats");
+    assert_eq!(t1[0].path, "test/check_test.sh");
     assert!(
         t1[0].message.contains("could not count"),
         "the finding says why it cannot say how much went: {}",
         t1[0].message
     );
     assert_eq!(run.code, 0, "a warning stops nobody");
+}
+
+#[test]
+fn t1_counts_the_cases_a_bats_suite_declares_and_names_how_many_went() {
+    let suite = |side: &str, file: &str| {
+        fixture_file("T1", "sh", "fire", &format!("{side}/test/{file}"))
+            .lines()
+            .filter(|line| line.starts_with("@test "))
+            .count()
+    };
+    assert_eq!(
+        suite("before", "gate.bats"),
+        suite("after", "gate.bats") + 1
+    );
+    let deleted = suite("before", "report.bats");
+
+    let run = fixture("T1", "sh", "fire").weeder(&["check"]);
+    let findings = run.findings();
+    let said = |path: &str| {
+        findings
+            .iter()
+            .find(|finding| finding.rule == "T1" && finding.path == path)
+            .unwrap_or_else(|| panic!("T1 answers for {path}: {findings:#?}"))
+    };
+    let thinned = said("test/gate.bats");
+    assert_eq!(thinned.level, "error");
+    assert!(
+        thinned.message.contains("1 test case disappeared"),
+        "{}",
+        thinned.message
+    );
+    let gone = said("test/report.bats");
+    assert_eq!(gone.level, "error");
+    assert!(
+        gone.message.contains(&deleted.to_string()),
+        "{}",
+        gone.message
+    );
+    assert_eq!(run.code, 2, "the change is stopped");
 }
 
 /// A language's half of the fixtures where a function moves from one file to

@@ -1309,13 +1309,15 @@ dependencies = [
 
 [[package]]
 name = "tilth-core"
-version = "0.12.0"
-source = "git+https://github.com/jahala/tilth?rev=4bfce427dbbfb054dbf3785eb0f60b6843635bbc#4bfce427dbbfb054dbf3785eb0f60b6843635bbc"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a271def5dfcd9dd9cc21913cdc94da78a1a5c5eeecba0b4b6adf4745a08fec6"
 dependencies = [
  "dashmap",
  "fastbloom",
  "ignore",
  "memchr",
+ "rustix",
  "streaming-iterator",
  "thiserror",
  "tree-sitter",

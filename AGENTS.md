@@ -85,7 +85,7 @@ the suites measure a history they built themselves. Every source is fetched at
 its pin into `weeder-recall-corpus` under the temporary directory, or wherever
 `WEEDER_RECALL_CACHE` names, and is only ever read from.
 
-`tilth-core` is a git dependency on `https://github.com/jahala/tilth`, pinned by rev to the commit the tilth agent landed (the tilth-core loop names it). Nothing weeder is built from points at a path on this machine; the worktree at `.context/tilth-core` exists only so the evidence script can run the crate's own suite.
+`tilth-core` comes from crates.io, pinned to one exact version. It decides what every rule sees, so a newer one is taken on purpose: run the suite, the recall campaign and the calibration with it, and write what moved in the tilth-core loop. Nothing weeder is built from points at a path on this machine.
 
 <!-- tend:begin -->
 ## tend — this project plans on loops

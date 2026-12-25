@@ -8,10 +8,9 @@
 # .context worktree, no cargo config from this repo. If the build there needs a
 # file that only exists on this machine, it fails here.
 #
-# What this cannot prove is the network half. weeder pins tilth-core by git rev,
-# and until that rev is on the remote the build resolves it from the local cargo
-# cache, the same cache a clean machine would fill on its first fetch. That is
-# the gap between this check and F3, and it closes when the branch is pushed.
+# What this cannot prove is the network half: the build resolves its crates from
+# the local cargo cache, the same cache a clean machine fills from crates.io on
+# its first fetch.
 #
 # The copy is left where it was made. This check never deletes anything; the
 # path is printed, and the system temp directory is reclaimed by the operating
