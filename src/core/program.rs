@@ -81,9 +81,10 @@ fn handed(command: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// A path written in a manifest, read from the root of the repository, or
-/// nothing where it climbs out of it.
-fn from_root(folder: &str, written: &str) -> Option<String> {
+/// A path written in a file of this folder, read from the root of the
+/// repository, or nothing where it climbs out of it.
+#[must_use]
+pub fn from_root(folder: &str, written: &str) -> Option<String> {
     let mut parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
     for part in written.split('/') {
         match part {

@@ -173,11 +173,11 @@ file has. A name a paragraph pins to a file or a directory is asked of that
 place first and the tree second, and comes back as a warning naming the place; a
 name with nothing beside it is asked of the tree alone and comes back as a note.
 
-R2 cannot see a program that loads a file by the path it is given, a tool
+R2 and R7 cannot see a program that loads a file by the path it is given, a tool
 reading its config with a dynamic `import(path)` or a runner pointed at a spec,
-so it would report what such a file exports as referenced by nothing. Name those
+so they would report such a file, and what it exports, as used by nothing. Name those
 files under `[entrypoints] loaded` in `weeder.toml`, as path globs from the root,
-and R2 and S4 treat each as an entry point:
+and R2, R7 and S4 treat each as an entry point:
 
 ```toml
 [entrypoints]

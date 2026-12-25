@@ -1,0 +1,5 @@
+{
+  "name": "app",
+  "bin": { "app": "src/main.ts", "app-serve": "dist/serve/start.js" },
+  "scripts": { "seed": "tsx tools/seed.ts" }
+}

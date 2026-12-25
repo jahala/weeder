@@ -357,6 +357,14 @@ const CATALOGUE: &[Rule] = &[
         full_description: "A text file the tree holds carries a control character other than tab, newline and carriage return, named once per file and character at the first line it stands on. It is the tree-state twin of G3, so a file that arrived with a NUL, and that git has shown as binary ever since, is named without waiting for a change to it.",
         network: Network::None,
     },
+    Rule {
+        id: "R7",
+        face: Face::Scan,
+        default_level: Level::Warn,
+        short_description: "A module is reachable from no entry point",
+        full_description: "A production module that no entry point of the repository leads to, by the imports, quoted paths and manifests weeder can follow. It is named where the file only declares things and at least half of the modules around it are reached, which is what sets a module left behind apart from a folder of samples or scripts. One its own tests still reach says so. An entry point is a file its language or its manifest opens, and one `[entrypoints] cli` or `loaded` names.",
+        network: Network::None,
+    },
 ];
 
 /// Every rule weeder knows, in catalogue order.

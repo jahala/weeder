@@ -1,0 +1,5 @@
+{
+  "name": "app",
+  "bin": { "app": "src/main.ts" },
+  "scripts": { "test": "vitest run" }
+}
