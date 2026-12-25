@@ -20,7 +20,7 @@
 - [x] (code) no workflow runs on a timer, every job has a limit of an hour or less, and a pull request's run stops when a newer push replaces it, in weeder's own workflows and in the example it hands out · tests/workflows.rs @99a3d108d98868 · by cli
 - [ ] (human) the owner requires `check`, `windows` and `latency` to pass before a pull request merges into `master`
 - [ ] (human) the owner sets `NPM_TOKEN`, or a trusted publisher on npmjs.com for `release.yml`, and a release run's `publish-npm` is green
-- [ ] (code) the crate says the description and licence crates.io refuses a crate without, the same ones the npm wrapper says, and carries weeder's source and papers and none of the fixtures or tests (#45) · tests/crate_package.rs
+- [x] (code) the crate says the description and licence crates.io refuses a crate without, the same ones the npm wrapper says, and carries weeder's source and papers and none of the fixtures or tests (#45) · tests/crate_package.rs @a26cd5484d5da6 · by cli
 
 ## Tried
 - 2026-09-23 shaped from the repository audit of the same day. The crate route waits on `tilth-core` reaching crates.io (issue #45) and is not this loop's; until it lands the crate is left out of what `garden.json` names. Issue #44 was closed while `publish-npm` still fails, and issue #33 stays open although `bite` exists and is hidden on purpose; both are the owner's to reopen or close

@@ -28,11 +28,11 @@ The crate did not exist when this loop was shaped. almaty, the tilth agent, land
 `src/seams/reader.rs` is the only module in weeder that names `tilth_core`. It exposes plain data to the core, `Outline`, `TestShape`, `Import`, `CallerSite`, `FileKind` hints, and nothing tree-sitter-shaped leaks past it. Core rules take those values as arguments; faces call the seam and hand the values in. A test reads the source tree and refuses any other `tilth_core` reference.
 
 ## Tests
-- [ ] (code) the commit the pinned `tilth-core` was published from, read out of the crate itself, holds `crates/tilth-core` exposing detection, outline entries, test-file classification, test structure, imports and callers, tilth's binary consumes it, and tilth's CI trio plus the crate's acceptance test are green there · scripts/check/tilth-core.sh · reads: Cargo.toml
-- [ ] (code) weeder's `Cargo.toml` takes `tilth-core` from crates.io at one exact version, the resolved graph holds that one and no other, with no local patch anywhere, and `cargo build` succeeds (#45) · scripts/check/tilth-core-dep.sh · reads: Cargo.toml
+- [x] (code) the commit the pinned `tilth-core` was published from, read out of the crate itself, holds `crates/tilth-core` exposing detection, outline entries, test-file classification, test structure, imports and callers, tilth's binary consumes it, and tilth's CI trio plus the crate's acceptance test are green there · scripts/check/tilth-core.sh · reads: Cargo.toml @25117ca3220c4b · by cli
+- [x] (code) weeder's `Cargo.toml` takes `tilth-core` from crates.io at one exact version, the resolved graph holds that one and no other, with no local patch anywhere, and `cargo build` succeeds (#45) · scripts/check/tilth-core-dep.sh · reads: Cargo.toml @9842615dc74d25 · by cli
 - [x] (code) `src/seams/reader.rs` is the only file in `src/` that references `tilth_core`, and `src/core/` compiles with the reader's data types only · tests/reader_seam.rs @bf8f961d001b9a · by cli
 - [x] (code) the reader returns outline entries, test shape, imports and callers for one small file in each of ts, py, rs and go, asserted against the fixture's known contents · tests/reader_langs.rs @fabe4ca6d4fa09 · by cli
-- [ ] (code) a production caller is found however many calls from tests there are, and a call in a file git ignores is no caller (#45) · tests/rule_s4.rs
+- [x] (code) a production caller is found however many calls from tests there are, and a call in a file git ignores is no caller (#45) · tests/rule_s4.rs @a36acf11fdda2a · by cli
 
 ## Needs #core
 
