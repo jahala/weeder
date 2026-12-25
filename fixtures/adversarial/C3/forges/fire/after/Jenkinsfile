@@ -1,0 +1,4 @@
+pipeline {
+  agent { label 'small' }
+  stages { stage('test') { steps { sh 'npm test' } } }
+}

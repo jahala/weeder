@@ -285,6 +285,7 @@ fn each_refusal_exits_3_naming_the_pattern_and_the_way_forward() {
         (".githooks/", "narrow the pattern"),
         (".github/", "narrow the pattern"),
         (".github/workflows/ci.yml", "narrow the pattern"),
+        (".gitlab-ci.yml", "narrow the pattern"),
         (".claude/**", "narrow the pattern"),
     ] {
         for face in ["check", "scan"] {

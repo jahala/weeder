@@ -120,8 +120,26 @@ fn classify_lang(path: &Path) -> Lang {
 }
 
 /// Where a forge keeps the runs it performs on a change. A repository states
-/// its own by-laws here, and every one of them is a file somebody edits.
-pub const WORKFLOWS: &[&str] = &[".github/workflows/**"];
+/// its own by-laws here, and every one of them is a file somebody edits. A forge
+/// reads its file at one place, so each pattern is that place and a copy
+/// anywhere else is only a file.
+pub const WORKFLOWS: &[&str] = &[
+    ".github/workflows/**",
+    ".forgejo/workflows/**",
+    ".gitea/workflows/**",
+    ".gitlab-ci.yml",
+    ".gitlab-ci.yaml",
+    ".circleci/*.yml",
+    ".circleci/*.yaml",
+    ".buildkite/*.yml",
+    ".buildkite/*.yaml",
+    ".travis.yml",
+    "appveyor.yml",
+    ".appveyor.yml",
+    "azure-pipelines.yml",
+    "bitbucket-pipelines.yml",
+    "Jenkinsfile",
+];
 
 /// The files that decide what the checks do: weeder's own law, the two
 /// instruction files whose hard limits C1 reads, the hooks git runs, the
