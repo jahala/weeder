@@ -1,0 +1,53 @@
+# Eight public repositories no rule of weeder's was tuned on, two for each of
+# the four languages. docs/tend/unseen.tend.html holds the rule that chose them,
+# written before any was looked at, and what was passed over.
+#
+# Nothing is tuned on these. A fault they show is fixed from a specimen of our
+# own, and the next reading is taken on a fresh draw, because a repository read
+# once is no longer unseen.
+#
+# The classifications are in judgements-unseen.toml. The pins do not move.
+
+# TypeScript
+[[repo]]
+name = "compiler-explorer"
+source = "https://github.com/compiler-explorer/compiler-explorer.git"
+tip = "07319695f713a85ac6b8beed9113fb94b2b501d3"
+
+[[repo]]
+name = "etherpad"
+source = "https://github.com/ether/etherpad.git"
+tip = "7293314909612b5cffc19660c109263fcffc0408"
+
+# Python
+[[repo]]
+name = "VideoLingo"
+source = "https://github.com/Huanshere/VideoLingo.git"
+tip = "7c658ff8ba17542325b0d63bfb99e1e24dc9f798"
+
+[[repo]]
+name = "agent-lightning"
+source = "https://github.com/microsoft/agent-lightning.git"
+tip = "3c7741de4d2e5cc67878c28ac2b1f9729bd2b739"
+
+# Rust
+[[repo]]
+name = "yaak"
+source = "https://github.com/mountain-loop/yaak.git"
+tip = "4be7e84886d7b550ffaf8a1dd061acd5932ae2d2"
+
+[[repo]]
+name = "wordcraft"
+source = "https://github.com/storytold/wordcraft.git"
+tip = "25ab83a4bdac4d68e891c519711e9be0c792f125"
+
+# Go
+[[repo]]
+name = "sqlc"
+source = "https://github.com/sqlc-dev/sqlc.git"
+tip = "b14ae74000dfe37685060c18ee705df809d8bcbd"
+
+[[repo]]
+name = "rqlite"
+source = "https://github.com/rqlite/rqlite.git"
+tip = "c74afd3c37ba1b05a95cbdf776d1a667950cb91b"
