@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shapes · weeder</title>
+<link rel="stylesheet" href="loop.css">
+<body>
+<script type="text/markdown" id="loop">
+# A repository's own rules, held by the same gate
+**Goal.** A repository states an invariant only it knows as a shape in `weeder.toml`, and weeder judges every change by it, for the maintainer whose written rules nobody was held to.
+
+## Why it exists
+Every repository carries rules in prose that no catalogue can know: no print in library code, only the clock module reads the clock. A tree read on 2026-09-08 had eleven of them in its instruction file, none enforced, and one contradicted by the code two screens below it (#18). weeder's own rules stay free of anything one repository alone would say, so the repository says it in its own file.
+
+## Tests
+- [ ] (code) a `[[shapes]]` table in the base's `weeder.toml` reports each added line that writes its words, in ts, py, rs and go, under the id, level and sentence the repository gave it; it says nothing of the same words in a comment, a string, a longer name, a test, a path it does not name or a line already there; a trailer allows it; and a shape weeder cannot hold is refused with exit 3 and the key named · tests/shapes.rs
+- [ ] (code) `docs/rules.md` lists every key a shape takes, read off the parser's own refusal · tests/docs_rules.rs
+
+## Needs #law
+
+## Tried
+- 2026-12-25 literal words and no pattern language, as the issue asked. With one, weeder would be a worse linter; without one, a shape is a sentence somebody can check by eye. Words that open or close on part of a name are matched to the end of that name, because `print(` meant as a call must not fire on `pprint(`
+- 2026-12-25 only `check` judges shapes. A `scan` that reported them would list every line written before the shape was, and the point of declaring one over a tree that breaks it is to stop it spreading
+- 2026-12-25 scope-out: a shape that asks for something to be there, every `register_buffer` carrying `persistent=`, is another family of rule, and weeder has nothing that reads an absence yet
+- 2026-12-25 weeder declares no shape of its own yet. The installed release judges this repository's commits, and one that does not know `[[shapes]]` refuses a `weeder.toml` that holds it, so the first one lands after the release that reads them
+</script>
+<script src="loop.js"></script>

@@ -65,18 +65,34 @@ pub fn specificity(pattern: &str) -> usize {
 #[must_use]
 pub fn refusal(pattern: &str, guardrails: &[&str]) -> Option<String> {
     let (glob, _) = parts(pattern);
-    if pattern.trim().is_empty() {
-        return Some(format!(
-            "`{pattern}` names no path. write the directory or files it means, from the repository root, such as `test/fixtures/`"
-        ));
-    }
-    if glob.is_empty()
-        || glob
+    if !pattern.trim().is_empty()
+        && glob
             .split('/')
             .all(|segment| segment.chars().all(|c| c == '*'))
     {
         return Some(format!(
             "`{pattern}` matches every path, and a gate told to read nothing is no gate. name the directories or files it is meant for, such as `test/fixtures/`; a level for every path belongs under [rules]"
+        ));
+    }
+    if let Some(misplaced) = misplaced(pattern) {
+        return Some(misplaced);
+    }
+    if let Some(guardrail) = guardrails.iter().find(|target| names(pattern, target)) {
+        let guardrail = shown(guardrail);
+        return Some(format!(
+            "`{pattern}` can cover {guardrail}, which holds weeder's law or runs its checks, and a gate told not to read its own law is no gate. narrow the pattern so it leaves {guardrail} out"
+        ));
+    }
+    None
+}
+
+/// Why a pattern can cover no path of the repository, or `None` where it can:
+/// it is blank, it starts from the disk's root, or it steps out.
+#[must_use]
+pub fn misplaced(pattern: &str) -> Option<String> {
+    if pattern.trim().is_empty() {
+        return Some(format!(
+            "`{pattern}` names no path. write the directory or files it means, from the repository root, such as `test/fixtures/`"
         ));
     }
     if absolute(pattern) {
@@ -87,12 +103,6 @@ pub fn refusal(pattern: &str, guardrails: &[&str]) -> Option<String> {
     if pattern.split(['/', '\\']).any(|segment| segment == "..") {
         return Some(format!(
             "`{pattern}` steps out with `..`, and a pattern here may only name paths inside the repository. write it from the root, without `..`"
-        ));
-    }
-    if let Some(guardrail) = guardrails.iter().find(|target| names(pattern, target)) {
-        let guardrail = shown(guardrail);
-        return Some(format!(
-            "`{pattern}` can cover {guardrail}, which holds weeder's law or runs its checks, and a gate told not to read its own law is no gate. narrow the pattern so it leaves {guardrail} out"
         ));
     }
     None

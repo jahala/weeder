@@ -370,6 +370,7 @@ fn page(approval: Option<&Approval>) -> Page<'_> {
         links: Some(LINKS),
         command: "weeder check --base origin/main --strict",
         approval,
+        shapes: &[],
     }
 }
 

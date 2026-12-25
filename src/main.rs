@@ -36,7 +36,7 @@ fn main() -> ExitCode {
         Command::Guard(args) => run_guard(args),
         Command::Hook(args) => run_hook(&args),
         Command::Bite(args) => run_bite(args),
-        Command::Rules(args) => Ok(rules::run(args.format.into())),
+        Command::Rules(args) => called_from().map(|cwd| rules::run(args.format.into(), &cwd)),
     };
 
     write(&answer.unwrap_or_else(could_not_run))

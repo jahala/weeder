@@ -101,7 +101,7 @@ fn write_case_packets(
 ) -> Result<usize, Box<dyn Error>> {
     fs::create_dir_all(dir)?;
     let material = material(request, root, report)?;
-    let rules_table = rules::run(rules::Format::Table).stdout;
+    let rules_table = rules::written(rules::Format::Table, &[]);
     let mut written = 0;
 
     for case in material.blocked {
@@ -296,7 +296,7 @@ fn packet(request: &Request, root: &Path, report: &str) -> Result<String, Box<dy
     ));
     out.push_str("Reply with two markdown tables named `Blocked Commit Sample` and `Recall Case Sample`. Use verdicts `true-positive`, `acceptable`, `false-positive` for blocked commits and `miss` or `caught` for recall cases. Give one short reason for each row.\n\n");
 
-    let rules_table = rules::run(rules::Format::Table).stdout;
+    let rules_table = rules::written(rules::Format::Table, &[]);
     out.push_str("## Blocked Commit Packet\n\n");
     for case in blocked {
         let scratch = fetched
