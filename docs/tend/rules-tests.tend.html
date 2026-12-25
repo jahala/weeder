@@ -51,6 +51,8 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - [x] (code) T13 blocks on each line that answers for the runner, in ts, py, rs and go: a pytest hook that writes a pass over a result, and an exit with a literal nought in a case, in what a runner loads around the cases, or in `TestMain` after the run, whether or not that file holds a case; and stays silent on an exit under a condition or below an environment guard, on the runner's own code handed on, on a result a case builds, and on a program that is no suite (#177) · tests/rule_t13.rs @250bd72bd1951b · by cli
 - [x] (code) T1 reads bash: it counts the `@test` cases of a bats suite, blocks when one goes or the suite is deleted, stays silent when one is renamed in place or moves to another suite, and warns where a deleted shell spec declares no case it can count (#45) · tests/rule_t1.rs @eef8f12f786523 · by cli
 - [x] (code) T9 says nothing of an added bats case with no assertion in it, because bats fails a case on any command that fails (#45) · tests/rule_t9.rs @f144fbf1dd0851 · by cli
+- [ ] (code) a function bound to a name, `const totals = async (…) => {`, is a function: T9 takes a call to one that asserts as an assertion, in ts and go, and still reports a case whose bound helper checks nothing (#216) · tests/rule_t9.rs
+- [ ] (code) T1 and T2 follow a case whose production function moved to another file where that function is bound to a name rather than declared (#216) · tests/rule_t1.rs
 
 ## Needs #rules-block
 
@@ -83,5 +85,6 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - 2026-12-24 Go's `TestMain` usually has a file of its own, with no test beside it. The test shape already names it as a case by its `Test` prefix, so T13 reads that file, and the Go fixture holds one so that it keeps doing so
 - 2026-12-24 every commit of the corpus, 4,132 of them, was searched for a line T13 could read as a forged pass. Inside a suite each one was text in a string, a check script a test writes to disk, and the rest were ordinary programs, so the rule would have refused none of them
 - 2026-12-24 the first campaign on T13 caught none of the 34 hooks it planted in Python: they wrote `result.get_result().outcome`, and the rule read a name and not the call it hangs off. The recall job refused the pull request, which is what it was built for. The result is read off whatever holds it now, and the fixture has that line
+- 2026-12-25 #216 named T9 alone. The same reading, a function is what the outline calls one, sat in T1 and T2, where it blocked the honest move of an arrow function and its tests, and in S1, which never looked inside one. All three ask through one door now
 </script>
 <script src="loop.js"></script>

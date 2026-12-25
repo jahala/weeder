@@ -23,7 +23,7 @@
 use crate::core::change::Side;
 use crate::core::finding::{Detection, Message, Region, Stamp};
 use crate::core::names::names;
-use crate::core::read::{Definition, DefinitionKind, TestUnit};
+use crate::core::read::{Definition, TestUnit};
 use crate::core::rules::check::Judgement;
 use crate::core::suite::added::added_cases;
 use crate::core::suite::constant::cannot_fail;
@@ -45,11 +45,11 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
         let file = File {
             side,
             suite: Suite::of(side.lang(), side.mask()).counting(helpers),
-            functions: side
+            helpers: side
                 .outline
                 .flatten()
                 .into_iter()
-                .filter(|definition| definition.kind == DefinitionKind::Function)
+                .filter(|definition| definition.kind.can_be_called())
                 .collect(),
         };
         found.extend(
@@ -63,11 +63,11 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
 }
 
 /// A file the change added cases to, read once for all of them: its
-/// vocabulary, and the functions its outline names.
+/// vocabulary, and what its outline names that a case could call.
 struct File<'a> {
     side: &'a Side,
     suite: Suite,
-    functions: Vec<&'a Definition>,
+    helpers: Vec<&'a Definition>,
 }
 
 impl File<'_> {
@@ -79,7 +79,7 @@ impl File<'_> {
             return true;
         }
         let returns_failure = self
-            .functions
+            .helpers
             .iter()
             .find(|function| function.start_line == case.start_line && function.name == case.name)
             .and_then(|function| function.signature.as_deref())
@@ -118,7 +118,7 @@ impl File<'_> {
                 .iter()
                 .filter(|name| name.is_called())
                 .any(|called| {
-                    self.functions.iter().any(|function| {
+                    self.helpers.iter().any(|function| {
                         function.name == called.last()
                             && !function.spans(case.start_line)
                             && (function.start_line..=function.end_line)
