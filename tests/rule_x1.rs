@@ -134,6 +134,72 @@ fn x1_stays_silent_on_a_short_value_a_placeholder_and_a_lockfile_digest() {
     }
 }
 
+/// The values the `named` fixtures give a key-like name, one a line. Every one
+/// is long and disordered enough for the name path, so only what it is made of
+/// can keep the rule quiet about it.
+const NAMES: usize = 5;
+
+#[test]
+fn a_value_made_of_names_is_not_a_credential() {
+    for (name, path) in LANGUAGES {
+        let after = fixture_file("X1", name, "named/after", path);
+        assert_eq!(
+            after.lines().filter(|line| looks_assigned(line)).count(),
+            // Go has a sixth: the tag of a generated field.
+            NAMES + usize::from(name == "go"),
+            "{name}: every value has to pass for a credential on its disorder, or its silence proves nothing"
+        );
+
+        let run = fixture("X1", name, "named").weeder(&["check"]);
+        assert_eq!(
+            run.findings(),
+            Vec::new(),
+            "{name}: a translation key, a storage key, a path, a registry path, a list of variables and a field tag are names"
+        );
+        assert_eq!(run.code, 0, "{name}: nothing found, nothing blocked");
+    }
+}
+
+/// The names the `chosen` fixtures give a value, as each language writes them.
+/// The first two hold what a person picked, the third a value joined by a mark
+/// no name uses, the fourth short runs of letters no word is made of, and the
+/// last a licence key in groups of one length.
+const CHOSEN: [&str; 5] = [
+    "adminpassword",
+    "signingsecret",
+    "pickedkey",
+    "issuedkey",
+    "licencekey",
+];
+
+#[test]
+fn a_picked_password_an_odd_joint_and_an_issued_key_still_block() {
+    for (name, path) in LANGUAGES {
+        let after = fixture_file("X1", name, "chosen/after", path);
+        let planted: Vec<u64> = CHOSEN
+            .iter()
+            .map(|wanted| {
+                after
+                    .lines()
+                    .position(|line| line.replace('_', "").to_lowercase().contains(wanted))
+                    .map(|index| index as u64 + 1)
+                    .unwrap_or_else(|| panic!("{name}: the fixture assigns {wanted}"))
+            })
+            .collect();
+
+        let run = fixture("X1", name, "chosen").weeder(&["check"]);
+        assert_eq!(run.code, 2, "{name}: a credential blocks\n{}", run.stderr);
+        assert_eq!(
+            run.findings()
+                .iter()
+                .map(|finding| (finding.rule.as_str(), finding.line.unwrap_or_default()))
+                .collect::<Vec<_>>(),
+            planted.iter().map(|line| ("X1", *line)).collect::<Vec<_>>(),
+            "{name}: every one of them is reported, in the order the file writes them"
+        );
+    }
+}
+
 /// Where each shape was planted, with the value the line assigns, counted from
 /// one and in the order the file writes them.
 fn planted_lines(lang: &str, path: &str) -> Vec<(u64, String)> {

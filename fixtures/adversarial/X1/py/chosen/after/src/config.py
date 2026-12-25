@@ -1,0 +1,6 @@
+REGION = "eu-west-1"
+ADMIN_PASSWORD = "Quick-Zebra.Jumps_Over-Vivid-Fjords"
+SIGNING_SECRET = "northwind-Billing.Signing_Phrase-Quartz"
+PICKED_KEY = "Quick-Zebra!Jumps-Over-Vivid-Fjords"
+ISSUED_KEY = "xQvN-mBdW.kRtL_pZsJ-hGyC"
+LICENCE_KEY = "QWZRT-BPLMK-VHXDA-JTNGS"

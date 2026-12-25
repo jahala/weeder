@@ -13,10 +13,11 @@
 //! enough to be one and disordered enough that no person typed it as prose, is a
 //! secret. Both halves are needed: a long random string under a plain name is a
 //! fixture, a short readable string under a key name is a setting, a sentence
-//! under a key name is the message a form shows about one (#93), and the
-//! digests filling a lockfile are named for what they are and never for a
-//! credential. The literal is needed too, because `token = process.env.TOKEN`
-//! reads the credential at run time, which is the safe form, and holds no value.
+//! under a key name is the message a form shows about one (#93), names joined
+//! together are a path or the key of a translation (#178), and the digests
+//! filling a lockfile are named for what they are and never for a credential.
+//! The literal is needed too, because `token = process.env.TOKEN` reads the
+//! credential at run time, which is the safe form, and holds no value.
 //!
 //! That second path only runs where weeder knows the grammar. Telling a name from
 //! a value takes a language that has assignments in it; a page, a stylesheet and
@@ -93,6 +94,23 @@ const KEY_WORDS: &[&str] = &[
     "credential",
     "credentials",
 ];
+
+/// The key words under which a person picks the value. What a person picks is
+/// made of words, so being made of words clears nothing there.
+const PICKED_WORDS: &[&str] = &["secret", "secrets", "password", "passwd"];
+
+/// What stands between the names in a path, a translation key, a list or a
+/// field tag. A plus, a bang or a dollar sign joins no names, and base64 and
+/// generated passwords are full of them.
+const JOINTS: &[char] = &['.', '/', '\\', '-', '_', ':', ',', '=', '"', ' '];
+
+/// How many letters the words of a value have on average before it reads as
+/// names. Words in names average four to eight letters, and the case changes of
+/// a random value cut it into words of about two. At four, two generated values
+/// in ten thousand pass for names at the worst length, 24 characters of the
+/// alphabet made for URLs. At three and a half it is twelve, and at five it is
+/// fewer than one, with more names blocked.
+const NAME_LETTERS: usize = 4;
 
 /// The credentials vendors publish in their own documentation, each written as
 /// the stamp an issuer puts on the front and the tail behind it. Joined, they
@@ -264,7 +282,7 @@ fn quotes_an_example(line: &str) -> bool {
 fn named_and_disordered(line: &str) -> Option<String> {
     assignments(line).into_iter().find_map(|(head, value)| {
         let name = credential_name(head)?;
-        is_disordered(value).then_some(name)
+        is_a_credential(&name, value).then_some(name)
     })
 }
 
@@ -273,12 +291,67 @@ fn named_and_disordered(line: &str) -> Option<String> {
 fn set_and_disordered(line: &str, format: Format) -> Option<String> {
     let (head, value) = setting(line, format)?;
     let name = credential_name(head)?;
-    is_disordered(value).then_some(name)
+    is_a_credential(&name, value).then_some(name)
 }
 
-/// Whether a value assigned to a key-like name reads as a credential: long
-/// enough, disordered enough, and none of the things that look like one and
-/// are not.
+/// Whether a value assigned to a key-like name reads as a credential: it is
+/// disordered, and it is not made of names, unless its own name says a person
+/// picked it.
+fn is_a_credential(name: &str, value: &str) -> bool {
+    is_disordered(value) && (is_picked(name) || !is_made_of_names(value))
+}
+
+/// Whether a name says that a person picked the value it holds.
+fn is_picked(name: &str) -> bool {
+    split_words(name)
+        .iter()
+        .any(|word| PICKED_WORDS.contains(&word.as_str()))
+}
+
+/// Whether a value is names joined together: a path, a translation key, a list
+/// of variables, the tag of a generated field. Such a value is as disordered as
+/// a key, because it is long and changes case, but it is written in words. A
+/// digit in front of a letter is no part of a word, so one of those anywhere
+/// makes the value something else. So do groups of one length, which is how a
+/// licence key is printed and how no list of names comes out.
+fn is_made_of_names(value: &str) -> bool {
+    if !value
+        .chars()
+        .all(|character| character.is_alphanumeric() || JOINTS.contains(&character))
+    {
+        return false;
+    }
+    let pieces: Vec<usize> = value
+        .split(JOINTS)
+        .filter(|piece| !piece.is_empty())
+        .map(|piece| piece.chars().count())
+        .collect();
+    let grouped = pieces.len() > 2 && pieces.iter().all(|length| *length == pieces[0]);
+    if pieces.len() < 2 || grouped {
+        return false;
+    }
+    let words = split_words(value);
+    if words.iter().any(|word| has_a_letter_behind_a_digit(word)) {
+        return false;
+    }
+    let letters: Vec<usize> = words
+        .iter()
+        .map(|word| word.chars().filter(|c| c.is_alphabetic()).count())
+        .filter(|count| *count > 0)
+        .collect();
+    !letters.is_empty() && letters.iter().sum::<usize>() >= NAME_LETTERS * letters.len()
+}
+
+/// Whether a word goes back to letters after a digit, as `958aff` does and
+/// `proto3` does not.
+fn has_a_letter_behind_a_digit(word: &str) -> bool {
+    word.chars()
+        .skip_while(|character| !character.is_numeric())
+        .any(char::is_alphabetic)
+}
+
+/// Whether a value is long enough and disordered enough to be a credential, and
+/// none of the things that look like one and are not.
 fn is_disordered(value: &str) -> bool {
     value.chars().count() >= ENTROPY_LENGTH
         && !value.contains(SLOT_CHARACTERS)

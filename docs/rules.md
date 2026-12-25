@@ -469,7 +469,7 @@ A changed file imports across a direction that `[deps] allow` does not permit, b
 
 `check` · blocks by default
 
-An added line carries a known credential prefix, or a high-entropy literal assigned to a name that reads like a key, in source or in an env, YAML, TOML or INI file, where the literal is one run of characters rather than a sentence and reads nothing from the environment. A credential a vendor published in its own documentation is named as an example and reported as a note.
+An added line carries a known credential prefix, or a high-entropy literal assigned to a name that reads like a key, in source or in an env, YAML, TOML or INI file, where the literal is one run of characters rather than a sentence and reads nothing from the environment. Names joined together, a path, a translation key or a field tag, are no credential, unless the name says password or secret. A credential a vendor published in its own documentation is named as an example and reported as a note.
 
 <a id="X2"></a>
 ## X2: A file outside the scope was touched

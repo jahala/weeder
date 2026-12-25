@@ -1,0 +1,6 @@
+REGION = "eu-west-1"
+TITLE_I18N_KEY = "overwriteConfirm.modal.shareableLink.description"
+STORAGE_KEY = "editor.exportQuality.widthByFormat"
+PUBLIC_KEY_PATH = "fixtures/signing/custom-public-key.pem"
+PROXY_SUB_KEY = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
+TOKEN_NAMES = "DEPLOY_REGISTRY_TOKEN,BILLING_WEBHOOK_TOKEN,FORGE_API_TOKEN,QUEUE_TOKEN"
