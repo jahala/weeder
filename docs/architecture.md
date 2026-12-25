@@ -48,7 +48,8 @@ So the wall is CI running `weeder check --base <protected branch> --strict` from
 | Mechanism | Status | Evidence |
 |---|---|---|
 | Rules detect their shapes in ts, py, rs, go | proven | `tests/catalogue_matrix.rs`: every rule fires and stays silent per language |
-| Block-level false positives under 2 percent of commits | proven on the pinned corpus | `docs/calibration-2026-09.md`, blind re-grade in `docs/calibration-audit-blind-2026-09.md` |
+| Block-level false positives under 2 percent of commits | proven on the garden's own repositories | `docs/calibration-2026-09.md`, blind re-grade in `docs/calibration-audit-blind-2026-09.md` |
+| The same in repositories no rule was tuned on | open: 2.0 percent of 800 commits, on the bar and not under it | `docs/unseen-2026-12.md` |
 | Recall of every rule that can block, 95 percent or better in each language it is planted in | proven on the pinned corpus | `docs/calibration-2026-09.md`, recall section, held by `scripts/check/recall-bar.sh`. The cases are weeder's own planter's; an outside set is issue #180 |
 | Latency budget | proven in CI | `tests/speed.rs` on the release profile |
 | Never panics on input | proven for the diff parser, the classifier and the syntax scan | `tests/core_hostile.rs` (proptest) |

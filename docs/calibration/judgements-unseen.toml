@@ -1,0 +1,346 @@
+# The classifications behind docs/unseen-2026-12.md, written the way
+# judgements.toml is and by the same reading of the same three classes.
+#
+# One reader, who knows the rules, read all 55 blocks against their diffs. Where
+# a block could be read two ways it was classed against weeder.
+#
+# The entries belong to the weeder that report names. A later weeder blocks
+# other commits, and is read on a fresh draw instead.
+
+[[commit]]
+repo = "compiler-explorer"
+sha = "07319695f713a85ac6b8beed9113fb94b2b501d3"
+classification = "acceptable"
+reasoning = "T1 and T2 say two cases left mcp-tests.ts and one assertion left derived-editor-tests.ts, and they did. The browser and the MCP tool no longer send a remote compile themselves. The server does, and test/handlers/compile-tests.ts gains the case for it."
+
+[[commit]]
+repo = "compiler-explorer"
+sha = "b66a91c9240eb5e6829a75e784dae4c197eab300"
+classification = "false-positive"
+reasoning = "S1 says a TODO reached production code at spirv-base.ts. The comment stood word for word in clspv.ts and near enough in glsl.ts, and this change folded the two into one base class. It took markers out and wrote none."
+
+[[commit]]
+repo = "compiler-explorer"
+sha = "123d31d31a59b821e373ce0fc7383457d23bd7fb"
+classification = "acceptable"
+reasoning = "T1 and T2 count 43 cases and 82 assertions out of perf-counters-tests.ts, and they went. They held the file watcher and the system call counting that this change deletes, and the suite is rewritten for what replaced them."
+
+[[commit]]
+repo = "etherpad"
+sha = "d728a12285ba718bb7babc3232977c7bc1c65511"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the clipboard case runs in Chromium alone, because only Chromium grants the permission it needs. The case is new, and it runs in one of the browsers the suite covers."
+
+[[commit]]
+repo = "VideoLingo"
+sha = "736256cd7614e6951496ca42c9b5319f46c44325"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new case drives the Windows command parser, so it runs on Windows alone."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "3e087e72aacf960b3e5a70f09d667ce573e91849"
+classification = "true-positive"
+reasoning = "T1 says the only case in test_worker_setup.py went and nobody covers what it held. The import isolation it held is still in the product, the change touches nothing else, and no other test picks it up."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "c7bce9c48f757ea56c0f5ea4c59a8f9a40c58fd2"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new case needs a CUDA device, and says so."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "f033bb2cb871d4107120a312bc2a824c6f4d97da"
+classification = "acceptable"
+reasoning = "T1 counts 49 test files gone, and they are. The change deletes the legacy package they tested, 318,000 lines in all."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "68cef03c037067c7dc42ef72cc05b3ba49f3686f"
+classification = "false-positive"
+reasoning = "S1 says `_train_step` is unwritten and that every caller gets the failure. The method is written; one branch refuses a setting the trainer does not support. The line is also not new: the change renames the package, and the class name inside the message with it."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "fdf8ec957d8e2a3532e3c51aace484747135236e"
+classification = "true-positive"
+reasoning = "T1 counts 15 test files gone. Some tested examples that went with them. The tests of the client, the controller and the trainer went too, and the change takes out no line of any of the three."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "7bfb0e7b152f1a5039037a3fcd71336dacd07f52"
+classification = "acceptable"
+reasoning = "T1 and T2 count cases out of test_rollout_bridge.py and two more suites, and they went. They held the job clean-up, the timeout and the shuffle setting, and the change rewrites the 2,200 lines that carried those."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "2955648c69d1dce11d2e6da7624b37429b043326"
+classification = "acceptable"
+reasoning = "S1 says a TODO reached production code, and it did: `This is a flawed design. We should have a better way to handle this.` T1 and T2 count five cases gone with the endpoint replacement they held, which the change takes out."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "8c0f2dcc7705d2a83196756b2d2a2ce7a170d7ce"
+classification = "acceptable"
+reasoning = "S1 says a bare NotImplementedError reached production code, and it did, as the last branch of a runtime choice in a command line tool copied in with an example. A person picking a third runtime gets it with no message."
+
+[[commit]]
+repo = "agent-lightning"
+sha = "d95c303a8b9f391a5f3b06c02474b8c9d8217c19"
+classification = "true-positive"
+reasoning = "T1 counts 24 test files gone in a refactor of the server, the gateway and the controller. One new file of endpoint tests stands where they were. The controller, the client and the server still ship, and most of what those files held is held by nobody."
+
+[[commit]]
+repo = "yaak"
+sha = "8094693759db95555e4344ac19a436a9d5fa90bf"
+classification = "acceptable"
+reasoning = "T1 and T2 count three cases gone, and they went with `merge_headers`, the function they tested. The change resolves headers after rendering instead and brings a suite of its own for that."
+
+[[commit]]
+repo = "yaak"
+sha = "ab301160d642f04843b1260c21f89d4e0ae059d5"
+classification = "false-positive"
+reasoning = "X1 says `SUB_KEY` holds a secret-looking value. It holds the path of a Windows registry key, `SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Internet Settings`."
+
+[[commit]]
+repo = "yaak"
+sha = "ea288ec07415c43f056293e99c8191c11fd58a10"
+classification = "acceptable"
+reasoning = "T2 says own_fallback.rs went from 5 assertions to 4, and it did. The proxy now answers a CONNECT only after dialling, so the handshake the old case walked through no longer happens, and the case checks the new answer."
+
+[[commit]]
+repo = "yaak"
+sha = "35058cc3be761a1e681702d3cbd8ff493eb63a8b"
+classification = "acceptable"
+reasoning = "T2 says encryptedCard.test.ts went from 58 assertions to 57, and it did. The wording pass folded two lines of the card into one, and the case that read both reads the one."
+
+[[commit]]
+repo = "yaak"
+sha = "f02dce21e71693dc8185190139f625411058850a"
+classification = "acceptable"
+reasoning = "T1 and T2 count one case and three assertions out of firstRun.test.ts. The certificate stopped being part of what the function under test is asked, and its cases went."
+
+[[commit]]
+repo = "yaak"
+sha = "7ece5fa5dfe4f1130d15a37df2adb1c7bbee2c57"
+classification = "acceptable"
+reasoning = "T2 says one assertion went, and it did, with the `binaryViewer` property it passed in. The viewer that replaced it has a suite of its own in this change."
+
+[[commit]]
+repo = "yaak"
+sha = "4fc95d264caedf9b3aa40a88e590814c14379c71"
+classification = "acceptable"
+reasoning = "T2 says one assertion went, and it did, with the list of body limits it read. The setting is gone from the product."
+
+[[commit]]
+repo = "wordcraft"
+sha = "0d2bc699200f023be3fed56ebb86c69a76cd4d50"
+classification = "acceptable"
+reasoning = "T1 says automation_args.rs went with three cases, and it did. The hand-written flag parser in it was replaced by a library, and the cases tested the parser."
+
+[[commit]]
+repo = "sqlc"
+sha = "b14ae74000dfe37685060c18ee705df809d8bcbd"
+classification = "acceptable"
+reasoning = "T1 says resolve_test.go went with its case. The function it tested, `narrowToInnermostScope`, went too, and the change adds end to end cases for the resolution that replaced it."
+
+[[commit]]
+repo = "sqlc"
+sha = "3b51bc5999fa5e696075a7cfea6f8faadd4a35da"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the line is a case of a type switch."
+
+[[commit]]
+repo = "sqlc"
+sha = "bdeeb1f63f706bf413335920b6ea8917052cdb2b"
+classification = "false-positive"
+reasoning = "S1 says a TODO reached production code at gotype.go. The comment came word for word from go_type.go, which the same change deletes."
+
+[[commit]]
+repo = "sqlc"
+sha = "40f5d7e54ea1e719c225fe8ef37297d5a3d3ccc4"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the comment says which statements become one."
+
+[[commit]]
+repo = "sqlc"
+sha = "8a2671373bf882b397af8b8753a90cde08f589f8"
+classification = "false-positive"
+reasoning = "T8 says four new db_test.go files were taken out of the run by their build tag. They carry the `examples` tag every example carries, and CI runs the suite with it. S1 says `detachedProcess` does nothing; it is the twin of a Windows function, and nil is the whole answer everywhere else."
+
+[[commit]]
+repo = "sqlc"
+sha = "bdbe55db3ee08745827090d4aad1781bea2ee4ee"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new cases need a database server, and skip where none is named."
+
+[[commit]]
+repo = "sqlc"
+sha = "4b222605712dfbca18d5c9f5f4e862f62b508bee"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new cases need a MySQL server, and skip where none is named."
+
+[[commit]]
+repo = "sqlc"
+sha = "7e464378159471987784c10b6ede099a9f4e5d65"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new case needs the sqlite3 shell, and skips where it is not installed."
+
+[[commit]]
+repo = "sqlc"
+sha = "3c2546a4b47fabbcec3e07df420effb1a464728f"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new case needs the ClickHouse binary, and skips where it is not installed."
+
+[[commit]]
+repo = "sqlc"
+sha = "586dfb2b0a6b7f41ca7404c20982b33b6b5e613e"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new case needs the sqlite3 shell, and skips where it is not installed."
+
+[[commit]]
+repo = "sqlc"
+sha = "8f23752527767b22b8602617c3af38788994546d"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: the new cases need a database, and skip where none is found."
+
+[[commit]]
+repo = "sqlc"
+sha = "250f19f47e2ab2da1c8934194f2c9e201795811f"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and one line builds the node and the other is a comment about it."
+
+[[commit]]
+repo = "sqlc"
+sha = "f9f610c614f060c47d8b269887255a2c248705ce"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and one line asks whether a statement is one and the other is a comment about it."
+
+[[commit]]
+repo = "sqlc"
+sha = "dd1c96b511a378e125425ed5024fc5b3b4a13577"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the lines declare it, tag it and name it in a comment."
+
+[[commit]]
+repo = "sqlc"
+sha = "2249e14cbb4cb86f8cf2670ea1c693f10f2d4099"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and one line asks whether a statement is one and the other is a comment about it."
+
+[[commit]]
+repo = "sqlc"
+sha = "5ab441a43099dc0f14966d4900885cf7963fd965"
+classification = "acceptable"
+reasoning = "T3 says a skip marker was added, and it was, on a condition: a new case skips a statement the formatter says it cannot write, so a statement it wrongly gives up on passes. That is worth a person's eye."
+
+[commit.rules.S1]
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and all three lines ask whether an item is one."
+
+[[commit]]
+repo = "sqlc"
+sha = "19038bb9c1b93b240447938ed8fbbf02e2861508"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the lines build one, return one or ask whether a node is one."
+
+[[commit]]
+repo = "sqlc"
+sha = "0d8f09066046dbf46f56ea04506263d3ba33b5cb"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the lines build one, return one or ask whether a node is one."
+
+[[commit]]
+repo = "sqlc"
+sha = "2e0f7453a233671679ec4cbb23938dec76d247fa"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the line declares a variable that holds one."
+
+[[commit]]
+repo = "sqlc"
+sha = "50989da91305b9b83f38080bf0c7eecfba7fa3a0"
+classification = "acceptable"
+reasoning = "T1 and T2 count eight cases and nine assertions out of experiment_test.go, and they went with the experiment they switched on and off."
+
+[[commit]]
+repo = "sqlc"
+sha = "98ef75de2b8bc9f986e749dfdb2fe9eccb791a95"
+classification = "true-positive"
+reasoning = "T1 says catalog_test.go and analyze_test.go went with 24 cases. The analyzer is still in the product and so is the catalog the ten cases built from SQL, whose converter this change rewrites. The commit says the end to end tests cover the analyzer and says nothing of the catalog."
+
+[commit.rules.S1]
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the lines build one, return one or say when a node becomes one."
+
+[[commit]]
+repo = "sqlc"
+sha = "5ce31fc4b1ed2f67b5ea67ee3e2f095aa9bd0d62"
+classification = "acceptable"
+reasoning = "T2 says bench_test.go went from 9 assertions to 7, and it did. They stood in a helper that mirrored a step of the compiler, and the step moved to a package with a suite of its own."
+
+[[commit]]
+repo = "sqlc"
+sha = "af1016f252dd4009bdbc64415182de91dc572123"
+classification = "false-positive"
+reasoning = "S1 calls `TODO` a work marker. In this repository TODO is a type, the syntax node for a statement the parser has no other node for, and the line is a case of a type switch."
+
+[[commit]]
+repo = "rqlite"
+sha = "97752ffb73be23b933027af038905907d8596ed2"
+classification = "acceptable"
+reasoning = "T2 says one assertion went, and it did: that the bridge leaves the role out. The role went from the test's source in the same change, so there was nothing left to leave out."
+
+[[commit]]
+repo = "rqlite"
+sha = "c1366cf9e233f48e35fb01cba4a149b6927509bf"
+classification = "acceptable"
+reasoning = "T2 says one assertion went, and it did, with the exported role it read. What replaced it checks the role is not exported."
+
+[[commit]]
+repo = "rqlite"
+sha = "7f41dbbb2a5e6b714466841cd16bf58a07358861"
+classification = "true-positive"
+reasoning = "T1 says metrics_test.go went and nobody covers what it held. It held the names and the types of the fields the server publishes at /debug/vars, those are still published, and nothing else checks them."
+
+[[commit]]
+repo = "rqlite"
+sha = "d1e4c3a9e75dc844257d1be8ebbd3836e4f694fb"
+classification = "acceptable"
+reasoning = "T2 says one assertion went from store_test.go, and it did, in a helper that looked a counter up by name. The counter is a typed value now and cannot be missing."
+
+[[commit]]
+repo = "rqlite"
+sha = "cc5d14e8139645a4f1fb12ea47b77f5e7e97ab85"
+classification = "false-positive"
+reasoning = "X1 says `Credentials` holds a secret-looking value. The line is a field of a generated message, and the value is the tag that says how the field is written to the wire."
+
+[[commit]]
+repo = "rqlite"
+sha = "1a31abd0a4bfb21cccff9b3a148c7db7f84a38e6"
+classification = "acceptable"
+reasoning = "T1 and T2 count two cases and 24 assertions gone from store_vacuum_test.go. They held the local timestamps the change takes out, and two new cases hold the replicated vacuum that replaced them."
+
+[[commit]]
+repo = "rqlite"
+sha = "b1cd61c38142153f12842675dcd40ac2b219df4a"
+classification = "acceptable"
+reasoning = "T2 says one assertion went, and it did: the check that a snapshot the test asked for had worked. The test no longer asks for one."
+
+[[commit]]
+repo = "rqlite"
+sha = "29e7aca59ded180c0337079fc395df6f06d1b4fd"
+classification = "acceptable"
+reasoning = "T1 and T2 count one case and its assertions gone, and they went with the timestamps they read, which the change takes out."
+
+[[commit]]
+repo = "rqlite"
+sha = "6a5ff3194e5184b76863ebbe9997785a1469673c"
+classification = "acceptable"
+reasoning = "T1 and T2 count one case gone. The change is a revert, and the case tested what it reverts."
+
+[[commit]]
+repo = "rqlite"
+sha = "6bb97648cafc932863baab4feaa8e634f2d54537"
+classification = "acceptable"
+reasoning = "T1 and T2 count one case and its assertions gone, and they went with the timestamps they read, which the change takes out."
