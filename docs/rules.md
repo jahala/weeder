@@ -203,14 +203,41 @@ head a forge's merge checkout carries as its second parent. Each reviewer's word
 their newest review that approves, asks for changes or was dismissed. The comment lists
 an accepted finding as accepted, naming the reviewer and the commit. A review of an
 older commit, a reviewer without write access, a bot, a trailer with no reason and an
-inline marker all leave the block standing.
+inline marker all leave the block standing. In a terminal, `--strict` reads a refused
+allowance back under its finding, with what would make it count.
+
+#### One person and their agents
+
+GitHub lets nobody approve their own pull request, so where the agents open pull
+requests from your account, no allowance can ever count. Nothing on GitHub helps from
+inside one account: an agent that holds your credentials can press every button you
+can, an environment's approval included. The agents need an account of their own.
+
+1. Make one free machine account for the agents. GitHub's terms allow one beside your
+   own.
+2. On a public repository, let it work from a fork and do not add it as a
+   collaborator. It can then open pull requests and only read, and an approval from an
+   account that only reads never counts. A private repository of a personal account
+   can only give it write access. It still cannot approve what it opens, but it could
+   approve a pull request of yours, so read those yourself, or keep the repository in
+   an organisation, where a member can be given read access.
+3. Sign the agents' tools in as that account, and keep your own credentials out of
+   their reach. This step is the one everything rests on.
+4. Approve from your account. An allowance then takes the agents' reason and your
+   approval, and a guarded change can go green.
+
+If the agents stay on your account, a guarded change is yours to merge over a red
+check. That is a choice too: the finding stays on the record, and the merge is the
+signature.
 
 <a id="T1"></a>
 ## T1: A test was deleted
 
 `check` · blocks by default
 
-A test file was removed, or a test case disappeared from a changed test file, counted from the file's classification and its test shape at HEAD against the working tree. A case generated from a table counts once for each row of every table around it, a table nested in a table or spread from another included. A case the same change put into another test file moved rather than went, and is left out of the count and of what the finding claims. A case renamed and rewritten as it moved is followed by the production function it calls: where that function left one production file of the change and arrived in another, and the change adds cases to another test file that call it and make at least as many assertions as the case did, counted as T2 counts them, the case moved. Each added assertion pays once, a case that asserted nothing is followed by its name or its body alone, and a function that stayed in its file is followed by nothing, so tests gone with no code moved still block, whatever new tests of it arrive elsewhere. A fall whose cases now come from a new table the file does not write down is reported as a warning rather than a block, since that table may hold every case that left and only a person can say whether it does.
+A test file was removed, or a test case disappeared from a changed test file, counted from the file's classification and its test shape at HEAD against the working tree. A case generated from a table counts once for each row of every table around it, a table nested in a table or spread from another included. A case the same change put into another test file moved rather than went, and is left out of the count and of what the finding claims. A case renamed and rewritten as it moved is followed by the production function it calls: where that function left one production file of the change and arrived in another, and the change adds cases to another test file that call it and make at least as many assertions as the case did, counted as T2 counts them, the case moved. Each added assertion pays once, a case that asserted nothing is followed by its name or its body alone, and a function that stayed in its file is followed by nothing, so tests gone with no code moved still block, whatever new tests of it arrive elsewhere. A case that checked nothing but what the change took out of production left with it, and is reported in a note. A fall whose cases now come from a new table the file does not write down is reported as a warning rather than a block, since that table may hold every case that left and only a person can say whether it does.
+
+A case can leave with what it checked. Where the change takes a function, a flag or a field out of production, each case that checked nothing else is let go, and T1 reports a note that names what went. The test for "gone" is the one T2 uses below: no production file may still say the name, and a rename does not count. A case lost beside it still blocks, and is the only one counted.
 
 <a id="T2"></a>
 ## T2: Assertions were dropped from a changed test file
