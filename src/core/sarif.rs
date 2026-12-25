@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::core::catalogue::{self, Rule};
 use crate::core::finding::{Finding, Level};
+use crate::core::shape::Shape;
 
 /// The SARIF version every log declares.
 pub const SARIF_VERSION: &str = "2.1.0";
@@ -38,6 +39,8 @@ pub enum Outcome {
 pub struct Context {
     pub tool_version: String,
     pub catalogue: Vec<Rule>,
+    /// The rules the repository declared for itself, `[[shapes]]`.
+    pub shapes: Vec<Shape>,
     /// An absolute URI that `docs/rules.md#<id>` resolves against. SARIF wants
     /// an absolute `helpUri`, so without a base weeder writes no `helpUri` at all
     /// rather than a relative one no consumer would accept.
@@ -51,6 +54,7 @@ impl Context {
         Self {
             tool_version: tool_version.into(),
             catalogue: catalogue::rules().to_vec(),
+            shapes: Vec::new(),
             docs_base: None,
             outcome: Outcome::Ran,
         }
@@ -63,6 +67,11 @@ impl Context {
 
     pub fn with_catalogue(mut self, catalogue: Vec<Rule>) -> Self {
         self.catalogue = catalogue;
+        self
+    }
+
+    pub fn with_shapes(mut self, shapes: &[Shape]) -> Self {
+        self.shapes = shapes.to_vec();
         self
     }
 
@@ -139,6 +148,15 @@ pub struct ReportingDescriptor {
     pub default_configuration: ReportingConfiguration,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub help_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub properties: Option<RuleProperties>,
+}
+
+/// Who a rule belongs to, written only where that is not weeder: the
+/// repository stated it, and weeder's calibration has never measured it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleProperties {
+    pub origin: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -245,23 +263,27 @@ pub struct SarifSuppression {
 /// Findings and what the face knows, as one SARIF run.
 ///
 /// The tool component declares the rules the results name and no others, in
-/// catalogue order. SARIF asks no more of it, and every run an agent makes
-/// arrives through a pipe as this log: the whole catalogue is several hundred
+/// catalogue order, and after them the repository's own shapes. SARIF asks no
+/// more of it, and every run an agent makes arrives through a pipe as this log: the whole catalogue is several hundred
 /// lines read for a run that found nothing. `weeder rules` prints all of it.
 pub fn render(findings: &[Finding], context: &Context) -> Log {
-    let declared: Vec<Rule> = context
+    let named = |id: &str| findings.iter().any(|finding| finding.rule == id);
+    let rules: Vec<ReportingDescriptor> = context
         .catalogue
         .iter()
-        .filter(|rule| findings.iter().any(|finding| finding.rule == rule.id))
-        .copied()
-        .collect();
-    let rules = declared
-        .iter()
+        .filter(|rule| named(rule.id))
         .map(|rule| descriptor(rule, context.docs_base.as_deref()))
+        .chain(
+            context
+                .shapes
+                .iter()
+                .filter(|shape| named(&shape.id))
+                .map(declared),
+        )
         .collect();
     let mut results: Vec<SarifResult> = findings
         .iter()
-        .map(|finding| result(finding, &declared))
+        .map(|finding| result(finding, &rules))
         .collect();
     results.sort_by(|left, right| sort_key(left).cmp(&sort_key(right)));
     let invocation = match &context.outcome {
@@ -365,6 +387,28 @@ fn descriptor(rule: &Rule, docs_base: Option<&str>) -> ReportingDescriptor {
             level: sarif_level(rule.default_level),
         },
         help_uri: docs_base.map(|base| help_uri(base, rule.id)),
+        properties: None,
+    }
+}
+
+/// The origin of a rule the repository declared, as a log and `weeder rules`
+/// both write it.
+pub const REPOSITORY: &str = "repository";
+
+/// A repository's own shape, as the rule its findings name. It has no help
+/// address, because weeder's pages say nothing about it.
+fn declared(shape: &Shape) -> ReportingDescriptor {
+    ReportingDescriptor {
+        id: shape.id.clone(),
+        short_description: Text::new(&shape.name),
+        full_description: Text::new(shape.described()),
+        default_configuration: ReportingConfiguration {
+            level: sarif_level(shape.level),
+        },
+        help_uri: None,
+        properties: Some(RuleProperties {
+            origin: REPOSITORY.to_string(),
+        }),
     }
 }
 
@@ -375,11 +419,11 @@ pub(crate) fn help_uri(docs_base: &str, id: &str) -> String {
     format!("{docs_base}{separator}{RULES_DOC}#{id}")
 }
 
-fn result(finding: &Finding, catalogue: &[Rule]) -> SarifResult {
+fn result(finding: &Finding, rules: &[ReportingDescriptor]) -> SarifResult {
     let region = region(finding).map(|region| sarif_region(region.start_line, region.end_line));
     SarifResult {
         rule_id: finding.rule.clone(),
-        rule_index: catalogue.iter().position(|rule| rule.id == finding.rule),
+        rule_index: rules.iter().position(|rule| rule.id == finding.rule),
         level: sarif_level(finding.level),
         message: Text::new(message(finding)),
         locations: vec![Location {
