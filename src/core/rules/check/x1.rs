@@ -156,6 +156,12 @@ const ENTROPY_BITS: f64 = 4.0;
 const SHORT_PART: usize = 3;
 const PART_LETTERS: usize = 3;
 
+/// What stands in front of a quote that opens a text: a mark that joins it,
+/// hands it over or assigns it. Behind a quoted key stands the key.
+const BEFORE_A_TEXT: &[char] = &[
+    '|', '+', '&', '.', '?', '=', '(', ',', '[', '{', ':', '%', '<', '>',
+];
+
 /// The characters that make a value a slot to fill rather than a value: nobody
 /// issues a credential with a bracket in it.
 const SLOT_CHARACTERS: &[char] = &['<', '>', '{', '}'];
@@ -541,12 +547,27 @@ fn assignments(line: &str) -> Vec<(&str, &str)> {
             b'=' => 1,
             _ => continue,
         };
-        let Some(value) = value_after(&line[index + operator..]) else {
+        let (head, tail) = (&line[..index], &line[index + operator..]);
+        let Some(value) = value_after(tail).filter(|_| !closes_a_text(head, tail)) else {
             continue;
         };
-        found.push((&line[..index], value));
+        found.push((head, value));
     }
     found
+}
+
+/// Whether the quote `tail` starts with closes a text `head` opened, rather
+/// than opening a value: in `tag.key || ': ' || …` the colon is what the text
+/// says, and nothing is assigned (#230). A quote opens one where the quotes
+/// before it pair up and a mark that takes a text stands in front of it.
+fn closes_a_text(head: &str, tail: &str) -> bool {
+    let Some(quote) = tail.trim_start().chars().next() else {
+        return false;
+    };
+    head.rfind(quote).is_some_and(|last| {
+        let before = &head[..last];
+        before.matches(quote).count() % 2 == 0 && before.trim_end().ends_with(BEFORE_A_TEXT)
+    })
 }
 
 /// The value an assignment gives, where it gives a literal: what a quote

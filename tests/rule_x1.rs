@@ -912,7 +912,7 @@ fn plain_words_around_an_issued_token_do_not_speak_for_it() {
 }
 
 // ---------------------------------------------------------------------------
-// Routes and addresses (#228)
+// Routes, addresses and joined texts (#228, #230)
 // ---------------------------------------------------------------------------
 
 /// The value the fire fixture assigns by its name alone, read off the fixture so
@@ -962,7 +962,17 @@ fn a_route_and_an_address_are_no_credential() {
 }
 
 #[test]
-fn a_secret_in_the_place_of_a_route_or_an_address_still_blocks() {
+fn a_colon_inside_a_joined_text_assigns_nothing() {
+    let lines = sampled("joined");
+    assert_eq!(lines.len(), 3);
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
+}
+
+#[test]
+fn a_secret_in_the_place_of_a_route_an_address_or_a_joined_text_still_blocks() {
     let secret = disordered();
     // `{}` is where the secret goes, and a value with one in it is a slot to
     // fill, so this file trips no rule of its own.

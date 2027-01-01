@@ -471,7 +471,7 @@ A changed file imports across a direction that `[deps] allow` does not permit, b
 
 An added line carries a known credential prefix, or a high-entropy literal assigned to a name that reads like a key, in source or in an env, YAML, TOML or INI file, where the literal is one run of characters rather than a sentence and reads nothing from the environment. Names joined together, a path, a translation key or a field tag, are no credential, unless the name says password or secret. A credential a vendor published in its own documentation is named as an example and reported as a note.
 
-A route, `POST /projects/:id/keys`, and a web address say where to go, so neither is a credential whatever its name says. One that could carry a credential is judged like any other value: an address with a user, a query or a fragment, and either of them with a part that reads like an issued token, as a webhook's address has.
+A route, `POST /projects/:id/keys`, and a web address say where to go, so neither is a credential whatever its name says. One that could carry a credential is judged like any other value: an address with a user, a query or a fragment, and either of them with a part that reads like an issued token, as a webhook's address has. In `tag.key || ': ' || tag.value` the colon is what a text says, so nothing is assigned there.
 
 <a id="X2"></a>
 ## X2: A file outside the scope was touched
