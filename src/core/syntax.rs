@@ -750,9 +750,30 @@ struct Reading {
     /// inside it. What stands in one is code with literals of its own, and it
     /// is part of the template all the same, so it is classified as one.
     holes: Vec<u32>,
-    /// Whether the code read so far ends in a value, which is what makes the
-    /// slash behind it a division.
-    value: bool,
+    /// What the code read so far ends in, which says whether the slash behind
+    /// it divides.
+    last: Last,
+}
+
+/// What stands in front of the character being read, blanks and comments left
+/// out. A slash is rare and a file is long, so a character is only pointed at
+/// here, and read when a slash asks.
+#[derive(Debug, Clone, Copy)]
+enum Last {
+    /// A value, or none, whatever wrote it.
+    Value(bool),
+    /// The code at this place in the line.
+    At(usize),
+}
+
+impl Last {
+    /// Whether a value ends here.
+    fn is_a_value(self, characters: &[char]) -> bool {
+        match self {
+            Last::Value(value) => value,
+            Last::At(index) => ends_a_value(characters, index),
+        }
+    }
 }
 
 impl Default for Reading {
@@ -760,7 +781,7 @@ impl Default for Reading {
         Reading {
             state: State::Code,
             holes: Vec::new(),
-            value: false,
+            last: Last::Value(false),
         }
     }
 }
@@ -788,7 +809,7 @@ impl Reading {
                     kinds[index] = Syntax::Literal;
                     kinds[index + 1] = Syntax::Literal;
                     self.holes.push(0);
-                    self.value = false;
+                    self.last = Last::Value(false);
                     (State::Code, 2)
                 }
                 State::Literal {
@@ -797,26 +818,39 @@ impl Reading {
                     spans_lines,
                 } => {
                     let read = in_literal(characters, kinds, index, closer, escapes, spans_lines);
-                    self.value = true;
+                    self.last = Last::Value(true);
                     read
                 }
                 State::Code if hole && matches!(characters[index], '{' | '}') => {
                     (self.brace(characters[index]), 1)
                 }
+                State::Code if plain(dialect, characters[index]) => {
+                    let run = characters[index..]
+                        .iter()
+                        .take_while(|character| plain(dialect, **character))
+                        .count();
+                    let read = &characters[index..index + run];
+                    if let Some(at) = read.iter().rposition(|character| *character != ' ') {
+                        self.last = Last::At(index + at);
+                    }
+                    (State::Code, run)
+                }
                 State::Code => {
-                    let opens = may_open && !self.value && begins_expression(characters, index);
+                    let opens = may_open
+                        && begins_expression(characters, index)
+                        && !self.last.is_a_value(characters);
                     let end = opens.then(|| regular_expression(characters, index));
                     match end {
                         Some(Some(end)) => {
                             kinds[index..end].fill(Syntax::Literal);
-                            self.value = true;
+                            self.last = Last::Value(true);
                             (State::Code, end - index)
                         }
                         unclosed => {
                             may_open &= unclosed.is_none();
                             let read = in_code(dialect, characters, kinds, index);
-                            if read.0 == State::Code && kinds[index] == Syntax::Code {
-                                self.passes(characters, index);
+                            if kinds[index] == Syntax::Code && !characters[index].is_whitespace() {
+                                self.last = Last::At(index);
                             }
                             read
                         }
@@ -836,11 +870,13 @@ impl Reading {
         {
             self.state = State::Code;
         }
+        // The next line has characters of its own.
+        self.last = Last::Value(self.last.is_a_value(characters));
     }
 
     /// A brace inside a `${`: one that closes it goes back to the template.
     fn brace(&mut self, brace: char) -> State {
-        self.value = false;
+        self.last = Last::Value(false);
         match self.holes.last_mut() {
             Some(open) if brace == '{' => *open += 1,
             Some(0) => {
@@ -856,28 +892,26 @@ impl Reading {
         }
         State::Code
     }
+}
 
-    /// Take in one character of code, and whether a value ends with it.
-    fn passes(&mut self, characters: &[char], index: usize) {
-        let character = characters[index];
-        if character.is_whitespace() {
-            return;
-        }
-        let before = index.checked_sub(1).map(|at| characters[at]);
-        self.value = match character {
-            _ if is_identifier(character) => {
-                let ends = !characters
-                    .get(index + 1)
-                    .is_some_and(|next| is_identifier(*next));
-                // Asked once a word, at its end: a slash cannot stand inside.
-                ends && !precedes_an_expression(characters, index)
-            }
-            ')' | ']' | '}' => true,
-            // `count++` is a value, and so is `width!`.
-            '+' | '-' => before == Some(character),
-            '!' => before.is_some_and(|c| is_identifier(c) || matches!(c, ')' | ']')),
-            _ => false,
-        };
+/// Whether a character of code opens nothing wherever it stands, which most
+/// characters do not, so a run of them is stepped over whole. In Rust a letter
+/// can open a raw string, so there only a blank is one.
+fn plain(dialect: &Dialect, character: char) -> bool {
+    character == ' ' || (character.is_ascii_alphanumeric() && !dialect.hashed_raw)
+}
+
+/// Whether the code that ends at `index` is a value.
+fn ends_a_value(characters: &[char], index: usize) -> bool {
+    let character = characters[index];
+    let before = index.checked_sub(1).map(|at| characters[at]);
+    match character {
+        _ if is_identifier(character) => !precedes_an_expression(characters, index),
+        ')' | ']' | '}' => true,
+        // `count++` is a value, and so is `width!`.
+        '+' | '-' => before == Some(character),
+        '!' => before.is_some_and(|c| is_identifier(c) || matches!(c, ')' | ']')),
+        _ => false,
     }
 }
 
