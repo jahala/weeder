@@ -11,12 +11,14 @@
 //! expectation that was made to agree rather than checked. The finding lands on
 //! the expectation and names the production file it moved alongside.
 //!
-//! Two kinds of file live where expectations live and are none. A file the
+//! Three kinds of file live where expectations live and are none. A file the
 //! change adds was never agreed with anything: it was born with the test that
-//! reads it, which is the order the law asks for. And a test double, a program
-//! the tests run in place of a real one, changes with the code by design and
-//! holds no recorded output to drift. weeder knows a program by what makes one:
-//! the execute bit git records, or a shebang on the first line.
+//! reads it, which is the order the law asks for. A deleted file of tests is
+//! T1's to report, and a recording deleted from anywhere else is reported here
+//! as gone. And a test double, a program the tests run in place of a real one,
+//! changes with the code by design and holds no recorded output to drift. weeder
+//! knows a program by what makes one: the execute bit git records, or a shebang
+//! on the first line.
 
 use crate::core::change::Change;
 use crate::core::classify::FileKind;
@@ -55,9 +57,13 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
     changes
         .iter()
         .filter(|change| !change.is_addition() && !is_program(change))
+        .filter(|change| !(change.is_deletion() && change.before.holds_tests()))
         .filter_map(|change| {
             let path = change.path()?;
-            is_expectation(path).then(|| finding(path, alongside, production.len()))
+            is_expectation(path).then(|| {
+                let gone = change.is_deletion();
+                finding(path, gone, alongside, production.len())
+            })
         })
         .collect()
 }
@@ -116,22 +122,33 @@ fn is_expectation(path: &str) -> bool {
         || extensions.contains(&APPROVED)
 }
 
-fn finding(path: &str, alongside: &str, production: usize) -> Detection {
+fn finding(path: &str, gone: bool, alongside: &str, production: usize) -> Detection {
     let others = match production {
         1 => String::new(),
         more => format!(" and {} more", more - 1),
     };
-    Detection {
-        stamp: Stamp::Rule,
-        path: path.to_string(),
-        region: None,
-        message: Message {
+    let message = if gone {
+        Message {
+            what: format!(
+                "a recorded expectation was deleted alongside the code it judges: `{alongside}`{others}."
+            ),
+            why: "a runner that finds no recording writes a new one, and that one agrees with whatever the code now does.".to_string(),
+            next: "put the recording back, or write why nothing has to hold the code to it in a `Weeder-allow: T5` trailer.".to_string(),
+        }
+    } else {
+        Message {
             what: format!(
                 "a recorded expectation changed alongside the code it judges: `{alongside}`{others}."
             ),
             why: "an expectation rewritten to match the run it failed on agrees with whatever the code now does.".to_string(),
             next: "read the new expectation as a diff, and write why the new output is the right one in a `Weeder-allow: T5` trailer.".to_string(),
-        },
+        }
+    };
+    Detection {
+        stamp: Stamp::Rule,
+        path: path.to_string(),
+        region: None,
+        message,
         fix: None,
     }
 }

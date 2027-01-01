@@ -130,6 +130,39 @@ fn t5_stays_silent_when_only_the_code_moved() {
     }
 }
 
+#[test]
+fn t5_reports_a_deleted_expectation_as_gone_and_only_where_t1_does_not() {
+    // There is no new expectation to read where the file is gone. T1 reports a
+    // deleted file of tests, so a second finding on it says nothing more. A
+    // recording kept beside the source is no test file, and T5 alone speaks.
+    for language in LANGUAGES {
+        let repo = fixture("T5", language.name, "fire");
+        let name = language.name;
+        repo.remove(language.expectation);
+        let run = repo.weeder(&["check"]);
+        let spoken: Vec<Finding> = run
+            .findings()
+            .into_iter()
+            .filter(|finding| finding.path == language.expectation)
+            .collect();
+        assert_eq!(spoken.len(), 1, "{name}: one file gone, one finding");
+        // `testdata/format.golden` stands at the root of a Go package.
+        let beside_the_source = name == "go";
+        assert_eq!(
+            spoken[0].rule,
+            if beside_the_source { "T5" } else { "T1" },
+            "{name}: {}",
+            spoken[0].message
+        );
+        assert!(
+            spoken[0].message.contains("deleted")
+                && !spoken[0].message.contains("read the new expectation"),
+            "{name}: and it says what happened: {}",
+            spoken[0].message
+        );
+    }
+}
+
 /// Where each language's suite keeps the file the change adds for its new test.
 const ADDED: [(&str, &str); 4] = [
     ("ts", "src/__fixtures__/padded.json"),
