@@ -483,3 +483,57 @@ fn m1_reads_no_double_of_a_name_that_is_only_a_type_alias() {
         );
     }
 }
+
+#[test]
+fn m1_reads_a_string_inside_what_a_double_was_handed_as_no_module() {
+    // `spawnFake(at, { provider: "codex" })` starts a fake program and tells it
+    // what to answer as. The string is a setting in an object, or a word in a
+    // list, and names no module, though the test file is called `codex` or the
+    // change edits `codex.ts`. A module is handed over by itself, also with an
+    // object behind it.
+    for (edited, call, fires) in [
+        (
+            "src/other.ts",
+            "spawnFake(at, { provider: \"codex\" })",
+            false,
+        ),
+        (
+            "src/codex.ts",
+            "spawnFake(at, { provider: \"codex\" })",
+            false,
+        ),
+        ("src/codex.ts", "spawnFake([\"codex\", \"run\"])", false),
+        (
+            "src/other.ts",
+            "vi.mock(\"./codex\", () => ({ a: 1 }))",
+            true,
+        ),
+        (
+            "src/codex.ts",
+            "vi.mock(\"./codex\", () => ({ a: 1 }))",
+            true,
+        ),
+        (
+            "src/codex.ts",
+            "vi.mock(import(\"./codex\"), () => ({ a: 1 }))",
+            true,
+        ),
+    ] {
+        let repo = Repo::init();
+        repo.write("src/other.ts", "export const other = 1;\n");
+        repo.write("src/codex.ts", "export const codex = 1;\n");
+        repo.commit("the code before the change");
+        repo.write(edited, "export const other = 2;\nexport const codex = 2;\n");
+        repo.write(
+            "src/codex.test.ts",
+            &format!("it(\"answers a prompt\", async () => {{\n  const session = await {call};\n  expect(await ask(session)).toBe(42);\n}});\n"),
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "`{call}` beside a change to {edited}\n{}",
+            run.output()
+        );
+    }
+}

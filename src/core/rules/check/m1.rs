@@ -313,7 +313,9 @@ fn tested_stem(test: &str) -> Option<&str> {
 
 /// The first string inside the call that opens after the `at`-th character of
 /// the line, without its delimiters. A string past the bracket that closes the
-/// call is somebody else's argument, `fakeRunner(output)).toBe("clean")`.
+/// call is somebody else's argument, `fakeRunner(output)).toBe("clean")`. One
+/// inside an object or a list is a setting the double was given,
+/// `spawnFake(at, { provider: "codex" })`, and names no module.
 fn first_literal(mask: &Mask, line: u32, at: usize) -> Option<String> {
     let mut depth = 0_usize;
     let code = mask.code(line);
@@ -333,12 +335,27 @@ fn first_literal(mask: &Mask, line: u32, at: usize) -> Option<String> {
         .literal_runs(line)
         .into_iter()
         .find(|literal| literal.start >= at)
-        .filter(|literal| closes.is_none_or(|closes| literal.start < closes))?
+        .filter(|literal| closes.is_none_or(|closes| literal.start < closes))
+        .filter(|literal| !inside_a_value(&code, at, literal.start))?
         .text
         .trim_matches(['"', '\'', '`'])
         .trim()
         .to_string();
     (!inside.is_empty()).then_some(inside)
+}
+
+/// Whether an object or a list opened between two characters of a line is still
+/// open at the second.
+fn inside_a_value(code: &str, from: usize, to: usize) -> bool {
+    let mut depth = 0_usize;
+    for character in code.chars().take(to).skip(from) {
+        match character {
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth > 0
 }
 
 /// The changed production file a double stands in for, where the diff holds one.
