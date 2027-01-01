@@ -899,3 +899,30 @@ fn a_settings_value_that_reads_the_environment_is_silent() {
     );
     assert_eq!(run.code, 0, "nothing found, nothing blocked");
 }
+
+#[test]
+fn plain_words_around_an_issued_token_do_not_speak_for_it() {
+    // Letters alone, so no digit gives it away, and its own words are short.
+    let token = ["qXvBnR", "tKwZpL", "mYcJhD", "sGfWuN"].concat();
+    for (name, path) in LANGUAGES {
+        let line = format!(r#"  hook_token: "example.services.production.{token}","#);
+        let (found, code) = reported_lines(path, &[line]);
+        assert_eq!((found, code), (vec![1], 2), "{name}");
+    }
+}
+
+/// The lines of an added file X1 reports, and the code the run left with.
+fn reported_lines(path: &str, lines: &[String]) -> (Vec<u64>, i32) {
+    let repo = common::Repo::init();
+    repo.write("README.md", "a project\n");
+    repo.commit("the state before the change");
+    repo.write(path, &format!("{}\n", lines.join("\n")));
+    let run = repo.weeder(&["check"]);
+    let found = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "X1" && finding.level == "error")
+        .filter_map(|finding| finding.line)
+        .collect();
+    (found, run.code)
+}

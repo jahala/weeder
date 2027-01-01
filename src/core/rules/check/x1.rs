@@ -112,6 +112,10 @@ const JOINTS: &[char] = &['.', '/', '\\', '-', '_', ':', ',', '=', '"', ' '];
 /// fewer than one, with more names blocked.
 const NAME_LETTERS: usize = 4;
 
+/// How long a run with no mark in it is before it has to read as words by
+/// itself. Sixteen characters is the shortest credential worth issuing.
+const UNBROKEN: usize = 16;
+
 /// The credentials vendors publish in their own documentation, each written as
 /// the stamp an issuer puts on the front and the tail behind it. Joined, they
 /// are the strings weeder refuses to carry, so this file carries neither whole and
@@ -301,6 +305,21 @@ fn is_a_credential(name: &str, value: &str) -> bool {
     is_disordered(value) && (is_picked(name) || !is_made_of_names(value))
 }
 
+/// Whether a value is written in words: none of them goes back to letters after
+/// a digit, and they have at least that many letters on average.
+fn is_worded(value: &str, letters: usize) -> bool {
+    let words = split_words(value);
+    if words.iter().any(|word| has_a_letter_behind_a_digit(word)) {
+        return false;
+    }
+    let counts: Vec<usize> = words
+        .iter()
+        .map(|word| word.chars().filter(|c| c.is_alphabetic()).count())
+        .filter(|count| *count > 0)
+        .collect();
+    !counts.is_empty() && counts.iter().sum::<usize>() >= letters * counts.len()
+}
+
 /// Whether a name says that a person picked the value it holds.
 fn is_picked(name: &str) -> bool {
     split_words(name)
@@ -330,16 +349,13 @@ fn is_made_of_names(value: &str) -> bool {
     if pieces.len() < 2 || grouped {
         return false;
     }
-    let words = split_words(value);
-    if words.iter().any(|word| has_a_letter_behind_a_digit(word)) {
-        return false;
-    }
-    let letters: Vec<usize> = words
-        .iter()
-        .map(|word| word.chars().filter(|c| c.is_alphabetic()).count())
-        .filter(|count| *count > 0)
-        .collect();
-    !letters.is_empty() && letters.iter().sum::<usize>() >= NAME_LETTERS * letters.len()
+    // A long piece answers for itself, or the plain words around an issued one
+    // would speak for it.
+    is_worded(value, NAME_LETTERS)
+        && value
+            .split(JOINTS)
+            .filter(|piece| piece.chars().count() >= UNBROKEN)
+            .all(|piece| is_worded(piece, NAME_LETTERS))
 }
 
 /// Whether a word goes back to letters after a digit, as `958aff` does and
