@@ -510,3 +510,26 @@ fn t9_leaves_a_bats_case_alone_because_every_command_in_it_can_fail_it() {
     assert_eq!(run.findings(), Vec::new(), "{}", run.stderr);
     assert_eq!(run.code, 0);
 }
+
+#[test]
+fn t9_reads_the_cases_behind_a_backtick_in_a_regular_expression() {
+    // The backtick used to open a template that ran to the end of the file, so
+    // every case behind it asserted nothing (#227). One that does assert
+    // nothing is still said.
+    for (last, expected) in [("expect(page()).toMatch(/c$/);", 0), ("page();", 1)] {
+        let repo = Repo::init();
+        repo.write("README.md", "a project\n");
+        repo.commit("the state before the change");
+        repo.write(
+            "test/unit/probe.test.ts",
+            &format!("import {{ expect, test }} from 'bun:test';\n\nconst page = (): string => 'a `b` c';\n\ntest('a page names b between marks', () => {{\n  expect(page()).toMatch(/a `?b/);\n}});\n\ntest('a page ends in c', () => {{\n  {last}\n}});\n"),
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            reported(&run.findings()).len(),
+            expected,
+            "`{last}`\n{}",
+            run.output()
+        );
+    }
+}
