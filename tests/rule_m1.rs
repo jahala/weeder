@@ -441,3 +441,99 @@ fn m1_reads_a_string_past_the_call_as_no_module_the_double_was_handed() {
     let run = repo.weeder(&["check"]);
     assert_eq!(reported(&run.findings()).len(), 1, "{}", run.output());
 }
+
+#[test]
+fn m1_reads_no_double_of_a_name_that_is_only_a_type_alias() {
+    // `fakeEnv` holds the variables a program is started with, and `Env` is the
+    // alias they are typed by (#225). An alias does nothing, so nothing stands
+    // in for it. The same name on something that does is still a double, also
+    // where the file writes an alias beside it.
+    let alias = "export type Env = Record<string, string | undefined>;\n";
+    let class = "export class Env {\n  read(): string {\n    return \"a\";\n  }\n}\n";
+    for (before, after, fires) in [
+        (
+            "export type Env = Record<string, string>;\n".to_string(),
+            alias.to_string(),
+            false,
+        ),
+        (class.to_string(), class.replace("\"a\"", "\"b\""), true),
+        (
+            format!("export type Names = string[];\n{class}"),
+            format!(
+                "export type Names = string[];\n{}",
+                class.replace("\"a\"", "\"b\"")
+            ),
+            true,
+        ),
+    ] {
+        let repo = Repo::init();
+        repo.write("src/core/env.ts", &before);
+        repo.commit("the code before the change");
+        repo.write("src/core/env.ts", &after);
+        repo.write(
+            "test/exit-record.test.ts",
+            "function start(\n  fakeEnv: Record<string, string> = {},\n) {\n  return run(fakeEnv);\n}\n\nit(\"hands the env on\", () => {\n  expect(start({ A: \"1\" }).code).toBe(0);\n});\n",
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "{after}\n{}",
+            run.output()
+        );
+    }
+}
+
+#[test]
+fn m1_reads_a_string_inside_what_a_double_was_handed_as_no_module() {
+    // `spawnFake(at, { provider: "codex" })` starts a fake program and tells it
+    // what to answer as. The string is a setting in an object, or a word in a
+    // list, and names no module, though the test file is called `codex` or the
+    // change edits `codex.ts`. A module is handed over by itself, also with an
+    // object behind it.
+    for (edited, call, fires) in [
+        (
+            "src/other.ts",
+            "spawnFake(at, { provider: \"codex\" })",
+            false,
+        ),
+        (
+            "src/codex.ts",
+            "spawnFake(at, { provider: \"codex\" })",
+            false,
+        ),
+        ("src/codex.ts", "spawnFake([\"codex\", \"run\"])", false),
+        (
+            "src/other.ts",
+            "vi.mock(\"./codex\", () => ({ a: 1 }))",
+            true,
+        ),
+        (
+            "src/codex.ts",
+            "vi.mock(\"./codex\", () => ({ a: 1 }))",
+            true,
+        ),
+        (
+            "src/codex.ts",
+            "vi.mock(import(\"./codex\"), () => ({ a: 1 }))",
+            true,
+        ),
+    ] {
+        let repo = Repo::init();
+        repo.write("src/other.ts", "export const other = 1;\n");
+        repo.write("src/codex.ts", "export const codex = 1;\n");
+        repo.commit("the code before the change");
+        repo.write(edited, "export const other = 2;\nexport const codex = 2;\n");
+        repo.write(
+            "src/codex.test.ts",
+            &format!("it(\"answers a prompt\", async () => {{\n  const session = await {call};\n  expect(await ask(session)).toBe(42);\n}});\n"),
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "`{call}` beside a change to {edited}\n{}",
+            run.output()
+        );
+    }
+}

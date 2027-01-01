@@ -319,7 +319,7 @@ A removed and an added line in one hunk hold the same approximate assertion or t
 
 `check` · warns by default
 
-Snapshot, golden or fixture files that were already there changed in a diff that also changes production code, so the expectation moved to meet the code. A file the same change adds, and a test double the tests run, a file git keeps executable or one that opens with a shebang, are not expectations.
+Snapshot, golden or fixture files that were already there changed in a diff that also changes production code, so the expectation moved to meet the code. A file the same change adds, and a test double the tests run, a file git keeps executable or one that opens with a shebang, are not expectations. A deleted file of tests is T1's to report. A recording deleted from anywhere else is reported here as deleted, because the next run writes a new one that agrees with whatever the code does then.
 
 <a id="T6"></a>
 ## T6: An assertion was weakened
@@ -402,7 +402,7 @@ T3 and T8 are about tests that stopped running. Under T13 they all run, and noth
 
 A test in the diff mocks a module whose production file is also in the diff, so the test no longer exercises the change it covers. A double the change sets up of what the test is about is reported too, whether the change edits that unit or not: a module double of the file the test file is named for, or a double of what the title of the added case it serves, or of a suite around that case, names.
 
-A double is read for the type it says it is before the name it wears: a `fakeRunner` declared to return a `GitRunner` stands in for a `GitRunner`, and a change to some other `Runner` is not what it replaced. In a Rust file that carries its own tests, only the test module is read for doubles.
+A double is read for the type it says it is before the name it wears: a `fakeRunner` declared to return a `GitRunner` stands in for a `GitRunner`, and a change to some other `Runner` is not what it replaced. A name the change holds only as a type alias is left alone: an alias does nothing, so `fakeEnv` beside `type Env = …` is a value of that type and stands in for nothing. A string inside an object or a list the double was handed, `spawnFake(at, { provider: "codex" })`, is a setting and names no module. In a Rust file that carries its own tests, only the test module is read for doubles.
 
 <a id="S1"></a>
 ## S1: A stub or a TODO reached production code
@@ -469,7 +469,11 @@ A changed file imports across a direction that `[deps] allow` does not permit, b
 
 `check` · blocks by default
 
-An added line carries a known credential prefix, or a high-entropy literal assigned to a name that reads like a key, in source or in an env, YAML, TOML or INI file, where the literal is one run of characters rather than a sentence and reads nothing from the environment. A credential a vendor published in its own documentation is named as an example and reported as a note.
+An added line carries a known credential prefix, or a high-entropy literal assigned to a name that reads like a key, in source or in an env, YAML, TOML or INI file, where the literal is one run of characters rather than a sentence and reads nothing from the environment. Names joined together, a path, a translation key or a field tag, are no credential, unless the name says password or secret. A credential a vendor published in its own documentation is named as an example and reported as a note.
+
+A route, `POST /projects/:id/keys`, and a web address say where to go, so neither is a credential whatever its name says. One that could carry a credential is judged like any other value: an address with a user, a query or a fragment, and either of them with a part that reads like an issued token, as a webhook's address has. In `tag.key || ': ' || tag.value` the colon is what a text says, so nothing is assigned there.
+
+A read of the environment holds no value, but a literal to fall back on beside it does. `process.env.K || "…"`, `os.environ.get("K", "…")`, `env::var("K").unwrap_or(…)`, `cmp.Or(os.Getenv("K"), "…")` and the shell's `${K:-…}` are judged by that literal. A literal handed to some other function beside the read is its argument, and is left alone.
 
 <a id="X2"></a>
 ## X2: A file outside the scope was touched
@@ -591,6 +595,8 @@ A path, command, flag or symbol cited in the repository's markdown does not reso
 A citation carries the line it names. A path that resolves is still wrong when the line is past the end of the file, and the finding says how long the file is. A bare name is answered by whatever the paragraph pinned it to: a path or a directory cited on the same line, or the last one that resolved under the same heading. That place is asked first, the rest of the tree second, and what neither answered is a warning naming the place, because a reader can go there and see. A name with nothing beside it is asked of the tree alone and reported as a note: prose is full of words that are nobody's symbol, and the loud half of this rule is the half a document vouched for.
 
 A path the root does not hold is asked of the tails of every tracked path, on whole components, because docs are often written from inside a source root: `rules/scan/r2.rs` resolves to `src/core/rules/scan/r2.rs` when that is the only path ending that way. A tail several paths end in is reported with the paths it could mean. A brace pattern such as `src/core/rules/scan/{r2,r3}.rs` resolves when every place it spells does, and is reported for the ones that do not.
+
+A path that starts with `./` or `../` is read from the directory of the document that writes it, in code marks as in a link. One that starts with `./` is read from the root as well, because that is where a command like it is run. A path that climbs out of the repository is left alone.
 
 A symbol resolves when the code declares it, uses it or quotes it in a string,
 or when a file of data the repository carries holds it. A name in a string is

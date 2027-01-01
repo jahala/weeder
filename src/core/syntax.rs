@@ -12,6 +12,10 @@
 //! substitution that holds quotes of its own, and a heredoc runs to a line
 //! rather than to a character.
 //!
+//! A slash in TypeScript and JavaScript divides or opens a regular expression,
+//! and what stands in front of it says which. The expression is a literal, so a
+//! backtick in one opens nothing (#227, #229).
+//!
 //! The same scan gives a rule its words: an identifier with the character
 //! before it and the one after it, which is what separates `skip` the member
 //! from `skip` inside `skipped`.
@@ -25,7 +29,8 @@ use crate::core::classify::Lang;
 pub enum Syntax {
     Code,
     Comment,
-    /// A string, a character or a template literal, delimiters included.
+    /// A string, a character, a template literal or a regular expression,
+    /// delimiters included.
     Literal,
 }
 
@@ -345,6 +350,8 @@ struct Dialect {
     character_literal: bool,
     /// `r"…"`, `r#"…"#`, `br##"…"##`: no escapes, and the hashes decide the end.
     hashed_raw: bool,
+    /// `/…/` is a regular expression where no value stands in front of it.
+    regular_expression: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,12 +374,14 @@ fn dialect(lang: Lang) -> Dialect {
         backtick: None,
         character_literal: false,
         hashed_raw: false,
+        regular_expression: false,
     };
     match lang {
         Lang::TypeScript | Lang::JavaScript => Dialect {
             slash_comment: true,
             block_comment: true,
             backtick: Some(Backtick::Template),
+            regular_expression: true,
             ..none
         },
         Lang::Python => Dialect {
@@ -406,7 +415,7 @@ fn dialect(lang: Lang) -> Dialect {
 enum Scanner {
     /// A language whose comments and literals are spelled with delimiters
     /// alone, and the state the next line starts in.
-    Delimited(Dialect, State),
+    Delimited(Dialect, Reading),
     /// The shell, whose quotes nest inside one another and whose heredocs are
     /// closed by a line rather than by a delimiter.
     Shell(Shell),
@@ -416,16 +425,14 @@ impl Scanner {
     fn of(lang: Lang) -> Scanner {
         match lang {
             Lang::Bash => Scanner::Shell(Shell::default()),
-            _ => Scanner::Delimited(dialect(lang), State::Code),
+            _ => Scanner::Delimited(dialect(lang), Reading::default()),
         }
     }
 
     /// Classify one line, carrying what it leaves open to the next.
     fn line(&mut self, characters: &[char], kinds: &mut [Syntax]) {
         match self {
-            Scanner::Delimited(dialect, state) => {
-                *state = scan(dialect, characters, kinds, *state);
-            }
+            Scanner::Delimited(dialect, reading) => reading.line(dialect, characters, kinds),
             Scanner::Shell(shell) => shell.line(characters, kinds),
         }
     }
@@ -712,42 +719,242 @@ enum Closer {
     Hashes(u32),
 }
 
-/// One line classified, and the state the next line starts in. A literal that
-/// cannot reach the next line ends where the line does, so an apostrophe in a
-/// comment never swallows the rest of the file.
-fn scan(dialect: &Dialect, characters: &[char], kinds: &mut [Syntax], start: State) -> State {
-    let mut state = start;
-    let mut index = 0;
-    while index < characters.len() {
-        state = match state {
-            State::Block(depth) => {
-                let (next, step) = in_block(dialect, characters, kinds, index, depth);
-                index += step;
-                next
-            }
-            State::Literal {
-                closer,
-                escapes,
-                spans_lines,
-            } => {
-                let (next, step) =
-                    in_literal(characters, kinds, index, closer, escapes, spans_lines);
-                index += step;
-                next
-            }
-            State::Code => {
-                let (next, step) = in_code(dialect, characters, kinds, index);
-                index += step;
-                next
-            }
-        };
+/// The words an expression follows, so a slash behind one opens a regular
+/// expression. Any other word is a value, and a slash behind a value divides.
+const BEFORE_AN_EXPRESSION: &[&str] = &[
+    "return",
+    "typeof",
+    "instanceof",
+    "in",
+    "of",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "case",
+    "do",
+    "else",
+    "yield",
+    "await",
+    "default",
+];
+
+/// The length of the longest of them, `instanceof`.
+const LONGEST_BEFORE: usize = 10;
+
+/// What the scan carries from one line to the next.
+#[derive(Debug)]
+struct Reading {
+    state: State,
+    /// The `${` still open, the innermost last, each with the plain braces open
+    /// inside it. What stands in one is code with literals of its own, and it
+    /// is part of the template all the same, so it is classified as one.
+    holes: Vec<u32>,
+    /// What the code read so far ends in, which says whether the slash behind
+    /// it divides.
+    last: Last,
+}
+
+/// What stands in front of the character being read, blanks and comments left
+/// out. A slash is rare and a file is long, so a character is only pointed at
+/// here, and read when a slash asks.
+#[derive(Debug, Clone, Copy)]
+enum Last {
+    /// A value, or none, whatever wrote it.
+    Value(bool),
+    /// The code at this place in the line.
+    At(usize),
+}
+
+impl Last {
+    /// Whether a value ends here.
+    fn is_a_value(self, characters: &[char]) -> bool {
+        match self {
+            Last::Value(value) => value,
+            Last::At(index) => ends_a_value(characters, index),
+        }
     }
-    match state {
-        State::Literal {
+}
+
+impl Default for Reading {
+    fn default() -> Reading {
+        Reading {
+            state: State::Code,
+            holes: Vec::new(),
+            last: Last::Value(false),
+        }
+    }
+}
+
+impl Reading {
+    /// Classify one line. A literal that cannot reach the next line ends where
+    /// the line does, so an apostrophe in a comment never swallows the rest of
+    /// the file.
+    fn line(&mut self, dialect: &Dialect, characters: &[char], kinds: &mut [Syntax]) {
+        // One slash nothing closes means the line is no expression this scan
+        // can read, and looking again from every slash behind it would cost the
+        // length of the line each time.
+        let mut may_open = dialect.regular_expression;
+        let mut index = 0;
+        while index < characters.len() {
+            let from = index;
+            let hole = !self.holes.is_empty();
+            let (next, step) = match self.state {
+                State::Block(depth) => in_block(dialect, characters, kinds, index, depth),
+                State::Literal {
+                    closer: Closer::Once('`'),
+                    escapes: true,
+                    ..
+                } if pair(characters, index, '$', '{') => {
+                    kinds[index] = Syntax::Literal;
+                    kinds[index + 1] = Syntax::Literal;
+                    self.holes.push(0);
+                    self.last = Last::Value(false);
+                    (State::Code, 2)
+                }
+                State::Literal {
+                    closer,
+                    escapes,
+                    spans_lines,
+                } => {
+                    let read = in_literal(characters, kinds, index, closer, escapes, spans_lines);
+                    self.last = Last::Value(true);
+                    read
+                }
+                State::Code if hole && matches!(characters[index], '{' | '}') => {
+                    (self.brace(characters[index]), 1)
+                }
+                State::Code if plain(dialect, characters[index]) => {
+                    let run = characters[index..]
+                        .iter()
+                        .take_while(|character| plain(dialect, **character))
+                        .count();
+                    let read = &characters[index..index + run];
+                    if let Some(at) = read.iter().rposition(|character| *character != ' ') {
+                        self.last = Last::At(index + at);
+                    }
+                    (State::Code, run)
+                }
+                State::Code => {
+                    let opens = may_open
+                        && begins_expression(characters, index)
+                        && !self.last.is_a_value(characters);
+                    let end = opens.then(|| regular_expression(characters, index));
+                    match end {
+                        Some(Some(end)) => {
+                            kinds[index..end].fill(Syntax::Literal);
+                            self.last = Last::Value(true);
+                            (State::Code, end - index)
+                        }
+                        unclosed => {
+                            may_open &= unclosed.is_none();
+                            let read = in_code(dialect, characters, kinds, index);
+                            if kinds[index] == Syntax::Code && !characters[index].is_whitespace() {
+                                self.last = Last::At(index);
+                            }
+                            read
+                        }
+                    }
+                }
+            };
+            self.state = next;
+            index += step;
+            if hole {
+                let end = index.min(characters.len());
+                kinds[from..end].fill(Syntax::Literal);
+            }
+        }
+        if let State::Literal {
             spans_lines: false, ..
-        } => State::Code,
-        other => other,
+        } = self.state
+        {
+            self.state = State::Code;
+        }
+        // The next line has characters of its own.
+        self.last = Last::Value(self.last.is_a_value(characters));
     }
+
+    /// A brace inside a `${`: one that closes it goes back to the template.
+    fn brace(&mut self, brace: char) -> State {
+        self.last = Last::Value(false);
+        match self.holes.last_mut() {
+            Some(open) if brace == '{' => *open += 1,
+            Some(0) => {
+                self.holes.pop();
+                return State::Literal {
+                    closer: Closer::Once('`'),
+                    escapes: true,
+                    spans_lines: true,
+                };
+            }
+            Some(open) => *open -= 1,
+            None => {}
+        }
+        State::Code
+    }
+}
+
+/// Whether a character of code opens nothing wherever it stands, which most
+/// characters do not, so a run of them is stepped over whole. In Rust a letter
+/// can open a raw string, so there only a blank is one.
+fn plain(dialect: &Dialect, character: char) -> bool {
+    character == ' ' || (character.is_ascii_alphanumeric() && !dialect.hashed_raw)
+}
+
+/// Whether the code that ends at `index` is a value.
+fn ends_a_value(characters: &[char], index: usize) -> bool {
+    let character = characters[index];
+    let before = index.checked_sub(1).map(|at| characters[at]);
+    match character {
+        _ if is_identifier(character) => !precedes_an_expression(characters, index),
+        ')' | ']' | '}' => true,
+        // `count++` is a value, and so is `width!`.
+        '+' | '-' => before == Some(character),
+        '!' => before.is_some_and(|c| is_identifier(c) || matches!(c, ')' | ']')),
+        _ => false,
+    }
+}
+
+/// Whether the word that ends at `index` is one an expression follows. As a
+/// member, `rows.in`, it is a name like any other.
+fn precedes_an_expression(characters: &[char], index: usize) -> bool {
+    let length = characters[..=index]
+        .iter()
+        .rev()
+        .take(LONGEST_BEFORE + 1)
+        .take_while(|character| is_identifier(**character))
+        .count();
+    let start = index + 1 - length;
+    let word: String = characters[start..=index].iter().collect();
+    BEFORE_AN_EXPRESSION.contains(&word.as_str()) && (start == 0 || characters[start - 1] != '.')
+}
+
+/// Whether the character at `index` is a slash that may open a regular
+/// expression: one that opens no comment, and closes no tag, `</b>` or `/>`.
+fn begins_expression(characters: &[char], index: usize) -> bool {
+    characters[index] == '/'
+        && !matches!(characters.get(index + 1), None | Some('/' | '*' | '>'))
+        && !(index > 0 && characters[index - 1] == '<')
+}
+
+/// Where the regular expression opened at `index` ends, one past its closing
+/// slash. A slash behind a backslash or between brackets closes nothing, and an
+/// expression never reaches the next line, so one the line does not close is
+/// `None`.
+fn regular_expression(characters: &[char], index: usize) -> Option<usize> {
+    let mut class = false;
+    let mut at = index + 1;
+    while let Some(character) = characters.get(at) {
+        match character {
+            '\\' => at += 1,
+            '[' => class = true,
+            ']' => class = false,
+            '/' if !class => return Some(at + 1),
+            _ => {}
+        }
+        at += 1;
+    }
+    None
 }
 
 fn in_block(

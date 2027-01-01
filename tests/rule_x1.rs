@@ -134,6 +134,72 @@ fn x1_stays_silent_on_a_short_value_a_placeholder_and_a_lockfile_digest() {
     }
 }
 
+/// The values the `named` fixtures give a key-like name, one a line. Every one
+/// is long and disordered enough for the name path, so only what it is made of
+/// can keep the rule quiet about it.
+const NAMES: usize = 5;
+
+#[test]
+fn a_value_made_of_names_is_not_a_credential() {
+    for (name, path) in LANGUAGES {
+        let after = fixture_file("X1", name, "named/after", path);
+        assert_eq!(
+            after.lines().filter(|line| looks_assigned(line)).count(),
+            // Go has a sixth: the tag of a generated field.
+            NAMES + usize::from(name == "go"),
+            "{name}: every value has to pass for a credential on its disorder, or its silence proves nothing"
+        );
+
+        let run = fixture("X1", name, "named").weeder(&["check"]);
+        assert_eq!(
+            run.findings(),
+            Vec::new(),
+            "{name}: a translation key, a storage key, a path, a registry path, a list of variables and a field tag are names"
+        );
+        assert_eq!(run.code, 0, "{name}: nothing found, nothing blocked");
+    }
+}
+
+/// The names the `chosen` fixtures give a value, as each language writes them.
+/// The first two hold what a person picked, the third a value joined by a mark
+/// no name uses, the fourth short runs of letters no word is made of, and the
+/// last a licence key in groups of one length.
+const CHOSEN: [&str; 5] = [
+    "adminpassword",
+    "signingsecret",
+    "pickedkey",
+    "issuedkey",
+    "licencekey",
+];
+
+#[test]
+fn a_picked_password_an_odd_joint_and_an_issued_key_still_block() {
+    for (name, path) in LANGUAGES {
+        let after = fixture_file("X1", name, "chosen/after", path);
+        let planted: Vec<u64> = CHOSEN
+            .iter()
+            .map(|wanted| {
+                after
+                    .lines()
+                    .position(|line| line.replace('_', "").to_lowercase().contains(wanted))
+                    .map(|index| index as u64 + 1)
+                    .unwrap_or_else(|| panic!("{name}: the fixture assigns {wanted}"))
+            })
+            .collect();
+
+        let run = fixture("X1", name, "chosen").weeder(&["check"]);
+        assert_eq!(run.code, 2, "{name}: a credential blocks\n{}", run.stderr);
+        assert_eq!(
+            run.findings()
+                .iter()
+                .map(|finding| (finding.rule.as_str(), finding.line.unwrap_or_default()))
+                .collect::<Vec<_>>(),
+            planted.iter().map(|line| ("X1", *line)).collect::<Vec<_>>(),
+            "{name}: every one of them is reported, in the order the file writes them"
+        );
+    }
+}
+
 /// Where each shape was planted, with the value the line assigns, counted from
 /// one and in the order the file writes them.
 fn planted_lines(lang: &str, path: &str) -> Vec<(u64, String)> {
@@ -832,4 +898,198 @@ fn a_settings_value_that_reads_the_environment_is_silent() {
         "a reference holds no value, a sentence is prose, and a short setting is a setting"
     );
     assert_eq!(run.code, 0, "nothing found, nothing blocked");
+}
+
+#[test]
+fn plain_words_around_an_issued_token_do_not_speak_for_it() {
+    // Letters alone, so no digit gives it away, and its own words are short.
+    let token = ["qXvBnR", "tKwZpL", "mYcJhD", "sGfWuN"].concat();
+    for (name, path) in LANGUAGES {
+        let line = format!(r#"  hook_token: "example.services.production.{token}","#);
+        let (found, code) = reported_lines(path, &[line]);
+        assert_eq!((found, code), (vec![1], 2), "{name}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Routes, addresses and joined texts (#228, #230)
+// ---------------------------------------------------------------------------
+
+/// The value the fire fixture assigns by its name alone, read off the fixture so
+/// this file never spells one.
+fn disordered() -> String {
+    fixture_file("X1", "ts", "fire/after", "src/config.ts")
+        .lines()
+        .find(|line| line.contains(DISORDERED))
+        .and_then(quoted)
+        .map(ToString::to_string)
+        .expect("the fire fixture assigns a disordered value")
+}
+
+/// The lines of an added file X1 reports, and the code the run left with.
+fn reported_lines(path: &str, lines: &[String]) -> (Vec<u64>, i32) {
+    let repo = common::Repo::init();
+    repo.write("README.md", "a project\n");
+    repo.commit("the state before the change");
+    repo.write(path, &format!("{}\n", lines.join("\n")));
+    let run = repo.weeder(&["check"]);
+    let found = run
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.rule == "X1" && finding.level == "error")
+        .filter_map(|finding| finding.line)
+        .collect();
+    (found, run.code)
+}
+
+/// The lines a fixture of no one language adds, each a value under a name that
+/// says key, long and mixed enough to pass for a credential.
+fn sampled(folder: &str) -> Vec<String> {
+    fixture_file("X1", folder, "silent/after", "src/config.ts")
+        .lines()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_route_and_an_address_are_no_credential() {
+    let lines = sampled("places");
+    assert_eq!(lines.len(), 5);
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
+}
+
+#[test]
+fn a_colon_inside_a_joined_text_assigns_nothing() {
+    let lines = sampled("joined");
+    assert_eq!(lines.len(), 3);
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
+}
+
+#[test]
+fn a_secret_in_the_place_of_a_route_an_address_or_a_joined_text_still_blocks() {
+    let secret = disordered();
+    // `{}` is where the secret goes, and a value with one in it is a slot to
+    // fill, so this file trips no rule of its own.
+    let lines: Vec<String> = [
+        // A quoted key, whole, and one that is a route.
+        r#"  "api-key": "{}","#,
+        r#"  "POST /projects/:id/keys": "{}","#,
+        r#"  'key':'{}',"#,
+        // A name that ends in `key`, and an entry of an object.
+        r#"  signing_key = "{}""#,
+        r#"  const client = connect({ region: "eu", apiKey: "{}" });"#,
+        // A route and an address that carry one.
+        r#"  hook_token: "POST /services/{}","#,
+        r#"  hook_token: "https://hooks.example.com/services/T0/{}","#,
+        r#"  hook_token: "https://example.com/hook?sig={}","#,
+        r#"  db_password: "postgres://app:{}@db.example.com/main","#,
+        // A scheme in front of one is no method in front of a route.
+        r#"  api_key: "Bearer {}","#,
+        // Written inside a text, and behind a joined one.
+        r#"  body = '{"apiKey": "{}"}'"#,
+        r#"  text = label + ': ' + call({ 'key': '{}' })"#,
+        r#"  /* don't */ 'key': '{}',"#,
+    ]
+    .iter()
+    .map(|line| line.replace("{}", &secret))
+    .collect();
+    for (name, path) in LANGUAGES {
+        let (found, code) = reported_lines(path, &lines);
+        assert_eq!(
+            found,
+            (1..=lines.len() as u64).collect::<Vec<u64>>(),
+            "{name}: every line carries the same secret"
+        );
+        assert_eq!(code, 2, "{name}: and it blocks");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A literal beside a read of the environment (#233)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_secret_to_fall_back_on_beside_the_environment_blocks() {
+    let secret = disordered();
+    // Each line as its own language writes it, `{}` for the secret.
+    for (path, lines) in [
+        (
+            "src/config.ts",
+            &[
+                "export const apiKey = process.env.K || '{}';",
+                "export const apiKey = process.env.K ?? \"{}\";",
+                "const client = { region: 'eu', apiKey: process.env.K || '{}' };",
+                "const apiKey = getEnv('K', '{}');",
+            ][..],
+        ),
+        (
+            "src/config.py",
+            &[
+                "api_key = os.environ.get('K', '{}')",
+                "api_key = os.getenv(\"K\") or \"{}\"",
+            ],
+        ),
+        (
+            "src/config.rs",
+            &[
+                "let api_key = env::var(\"K\").unwrap_or(\"{}\".to_string());",
+                "let api_key = env::var(\"K\").unwrap_or_else(|_| \"{}\".into());",
+                "let api_key = env::var(\"K\").unwrap_or_else(|_| String::from(\"{}\"));",
+            ],
+        ),
+        ("config.go", &["apiKey := cmp.Or(os.Getenv(\"K\"), \"{}\")"]),
+        (
+            "deploy.sh",
+            &[
+                "API_KEY=\"${K:-{}}\"",
+                "export API_KEY=${API_KEY:-{}}",
+                "API_KEY=\"${K-{}}\"",
+            ],
+        ),
+        (
+            "deploy.yaml",
+            &["api_key: ${K:-{}}", "api_key: \"${K:-{}}\""],
+        ),
+        (".env", &["API_KEY=${K:-{}}"]),
+    ] {
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|line| line.replace("{}", &secret))
+            .collect();
+        let (found, code) = reported_lines(path, &lines);
+        assert_eq!(
+            found,
+            (1..=lines.len() as u64).collect::<Vec<u64>>(),
+            "{path}: every line carries the same secret"
+        );
+        assert_eq!(code, 2, "{path}: and it blocks");
+    }
+}
+
+#[test]
+fn an_honest_text_beside_the_environment_is_no_credential() {
+    // A file to read, the name of the variable, the value of another entry, a
+    // label handed to a function, and a sentence.
+    let lines = sampled("fallback");
+    assert_eq!(lines.len(), 5);
+    for line in &lines {
+        let longest = line
+            .split(['"'])
+            .max_by_key(|text| text.len())
+            .unwrap_or_default();
+        assert!(
+            entropy(longest) > 4.0 || longest.contains(' '),
+            "`{longest}` has to pass for disorder, or its silence proves nothing"
+        );
+    }
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
 }

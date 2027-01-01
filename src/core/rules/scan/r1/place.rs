@@ -41,13 +41,14 @@ pub(super) struct Anchor<'a> {
 /// and what it is reported for is the ones that do not.
 pub(super) fn place<'a>(
     tree: &'a Tree,
+    document: &str,
     cited: &str,
     extensions: &BTreeSet<String>,
     external: &[String],
 ) -> Place<'a> {
     let (written, _) = split_place(cited);
     let Some(spelled) = braced(written) else {
-        return one_place(tree, cited, written, extensions, external);
+        return one_place(tree, document, cited, written, extensions, external);
     };
     let Some(spelled) = spelled else {
         return Place::Prose;
@@ -58,7 +59,7 @@ pub(super) fn place<'a>(
     let mut ambiguous = Vec::new();
     let mut prose = false;
     for expansion in &spelled {
-        match one_place(tree, expansion, expansion, extensions, external) {
+        match one_place(tree, document, expansion, expansion, extensions, external) {
             Place::Found(anchor) => {
                 directory |= anchor.directory;
                 for file in anchor.files {
@@ -121,6 +122,7 @@ pub(super) fn place<'a>(
 /// pins nothing, because no rule read what it holds.
 fn one_place<'a>(
     tree: &'a Tree,
+    document: &str,
     cited: &str,
     written: &str,
     extensions: &BTreeSet<String>,
@@ -130,6 +132,9 @@ fn one_place<'a>(
     let file_name = trimmed.rsplit('/').next().unwrap_or(trimmed);
     if outside(external, &[trimmed, file_name]) || tree.sets_aside(trimmed) {
         return Place::Prose;
+    }
+    if written.starts_with("./") || written.starts_with("../") {
+        return from_document(tree, document, cited, trimmed);
     }
     if let Some(prefix) = literal_prefix(trimmed) {
         if prefix.is_empty() || !about_this_tree(tree, &prefix) || tree.sets_aside(&prefix) {
@@ -180,12 +185,7 @@ fn one_place<'a>(
         if !named_file && !about_this_tree(tree, trimmed) {
             return Place::Prose;
         }
-        return Place::Gone(Complaint {
-            stamp: Stamp::Rule,
-            what: format!("the docs cite the path `{cited}`, and the tree holds nothing there."),
-            why: "a reader following the path finds nothing, and a tool given it fails on a file that has moved or gone.".to_string(),
-            next: "cite where the file is now, or delete the reference.".to_string(),
-        });
+        return Place::Gone(nothing_there(cited));
     }
     // A bare name with an extension the repository writes files in is a file,
     // wherever it sits.
@@ -213,6 +213,50 @@ fn one_place<'a>(
         why: "a reader looking for the file finds none, and the doc describes a repository that no longer exists.".to_string(),
         next: "cite the file the repository has, or delete the reference.".to_string(),
     })
+}
+
+/// What R1 says of a cited path no reading of it finds.
+fn nothing_there(cited: &str) -> Complaint {
+    Complaint {
+        stamp: Stamp::Rule,
+        what: format!("the docs cite the path `{cited}`, and the tree holds nothing there."),
+        why: "a reader following the path finds nothing, and a tool given it fails on a file that has moved or gone.".to_string(),
+        next: "cite where the file is now, or delete the reference.".to_string(),
+    }
+}
+
+/// A path that starts with `./` or `../`, read from the directory of the
+/// document that writes it, the way a link is (#224). `./` is asked of the root
+/// as well, because `./scripts/run.sh` is how a command is run from there. One
+/// that climbs out of the repository names nothing this tree answers for, and
+/// one with a glob in it, or that ends in no file's extension, is left to the
+/// prose where nothing answers.
+fn from_document<'a>(tree: &'a Tree, document: &str, cited: &str, written: &str) -> Place<'a> {
+    let readings = [
+        joined(document, written),
+        written.strip_prefix("./").map(ToString::to_string),
+    ];
+    let readings: Vec<String> = readings.into_iter().flatten().collect();
+    for path in readings.iter().filter(|path| !path.is_empty()) {
+        if tree.sets_aside(path) {
+            return Place::Prose;
+        }
+        if let Some(file) = tree.files.iter().find(|file| file.path == *path) {
+            return Place::Found(Anchor {
+                files: vec![file],
+                directory: false,
+                display: file.path.clone(),
+            });
+        }
+        if tree.holds_under(path) {
+            return Place::Found(under(tree, path, path));
+        }
+    }
+    let names_a_file = extension_of(written).is_some() && literal_prefix(written).is_none();
+    if readings.is_empty() || !names_a_file {
+        return Place::Prose;
+    }
+    Place::Gone(nothing_there(cited))
 }
 
 /// Every tracked place a path is the tail of, matched on whole components: the

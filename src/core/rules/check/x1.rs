@@ -13,10 +13,14 @@
 //! enough to be one and disordered enough that no person typed it as prose, is a
 //! secret. Both halves are needed: a long random string under a plain name is a
 //! fixture, a short readable string under a key name is a setting, a sentence
-//! under a key name is the message a form shows about one (#93), and the
-//! digests filling a lockfile are named for what they are and never for a
-//! credential. The literal is needed too, because `token = process.env.TOKEN`
-//! reads the credential at run time, which is the safe form, and holds no value.
+//! under a key name is the message a form shows about one (#93), names joined
+//! together are a path or the key of a translation (#178), a route or a public
+//! address says where to go (#228), and the digests filling a lockfile are named
+//! for what they are and never for a credential.
+//! The literal is needed too, because `token = process.env.TOKEN` reads the
+//! credential at run time, which is the safe form, and holds no value. A literal
+//! to fall back on beside that read, `process.env.TOKEN || "…"`, is in the code
+//! whatever the environment says, so it is judged like any other (#233).
 //!
 //! That second path only runs where weeder knows the grammar. Telling a name from
 //! a value takes a language that has assignments in it; a page, a stylesheet and
@@ -94,6 +98,27 @@ const KEY_WORDS: &[&str] = &[
     "credentials",
 ];
 
+/// The key words under which a person picks the value. What a person picks is
+/// made of words, so being made of words clears nothing there.
+const PICKED_WORDS: &[&str] = &["secret", "secrets", "password", "passwd"];
+
+/// What stands between the names in a path, a translation key, a list or a
+/// field tag. A plus, a bang or a dollar sign joins no names, and base64 and
+/// generated passwords are full of them.
+const JOINTS: &[char] = &['.', '/', '\\', '-', '_', ':', ',', '=', '"', ' '];
+
+/// How many letters the words of a value have on average before it reads as
+/// names. Words in names average four to eight letters, and the case changes of
+/// a random value cut it into words of about two. At four, two generated values
+/// in ten thousand pass for names at the worst length, 24 characters of the
+/// alphabet made for URLs. At three and a half it is twelve, and at five it is
+/// fewer than one, with more names blocked.
+const NAME_LETTERS: usize = 4;
+
+/// How long a run with no mark in it is before it has to read as words by
+/// itself. Sixteen characters is the shortest credential worth issuing.
+const UNBROKEN: usize = 16;
+
 /// The credentials vendors publish in their own documentation, each written as
 /// the stamp an issuer puts on the front and the tail behind it. Joined, they
 /// are the strings weeder refuses to carry, so this file carries neither whole and
@@ -127,9 +152,38 @@ pub fn published_examples() -> Vec<(String, &'static str)> {
 const ENTROPY_LENGTH: usize = 20;
 const ENTROPY_BITS: f64 = 4.0;
 
+/// How long a part of an address is before it is asked whether it is written in
+/// words, and how many letters those have on average. Fewer than in names,
+/// because a file is called `app_keys.htm`.
+const SHORT_PART: usize = 3;
+const PART_LETTERS: usize = 3;
+
+/// What stands in front of a quote that opens a text: a mark that joins it,
+/// hands it over or assigns it. Behind a quoted key stands the key.
+const BEFORE_A_TEXT: &[char] = &[
+    '|', '+', '&', '.', '?', '=', '(', ',', '[', '{', ':', '%', '<', '>',
+];
+
 /// The characters that make a value a slot to fill rather than a value: nobody
 /// issues a credential with a bracket in it.
 const SLOT_CHARACTERS: &[char] = &['<', '>', '{', '}'];
+
+/// The words that say an expression reads the environment, `process.env`,
+/// `os.environ`, `env::var`, `os.Getenv`, and the name of the function that
+/// takes the first value there is, `cmp.Or`.
+const ENVIRONMENT_WORDS: &[&str] = &["env", "environ", "getenv"];
+const FIRST_OF: &str = "or";
+
+/// What stands between a read of the environment and the value to use where the
+/// variable is not set. A closure ends in a bar of its own.
+const BEFORE_A_FALLBACK: &[&str] = &[
+    "|",
+    "??",
+    " or",
+    "unwrap_or(",
+    "unwrap_or(String::from(",
+    "| String::from(",
+];
 
 /// How many words separated by spaces make a value read as prose. A credential
 /// is one run of characters, and a scheme in front of one, `Bearer` and its
@@ -264,7 +318,7 @@ fn quotes_an_example(line: &str) -> bool {
 fn named_and_disordered(line: &str) -> Option<String> {
     assignments(line).into_iter().find_map(|(head, value)| {
         let name = credential_name(head)?;
-        is_disordered(value).then_some(name)
+        is_a_credential(&name, value).then_some(name)
     })
 }
 
@@ -273,12 +327,103 @@ fn named_and_disordered(line: &str) -> Option<String> {
 fn set_and_disordered(line: &str, format: Format) -> Option<String> {
     let (head, value) = setting(line, format)?;
     let name = credential_name(head)?;
-    is_disordered(value).then_some(name)
+    is_a_credential(&name, value).then_some(name)
 }
 
-/// Whether a value assigned to a key-like name reads as a credential: long
-/// enough, disordered enough, and none of the things that look like one and
-/// are not.
+/// Whether a value assigned to a key-like name reads as a credential: it is
+/// disordered, it is no place to go, and it is not made of names, unless its
+/// own name says a person picked it.
+fn is_a_credential(name: &str, value: &str) -> bool {
+    is_disordered(value) && !names_a_place(value) && (is_picked(name) || !is_made_of_names(value))
+}
+
+/// Whether a value is a route, `POST /projects/:id/keys`, or a web address, and
+/// nothing in it could be the credential. An address with a user, a query or a
+/// fragment may carry one there, and a webhook carries its own as a part of the
+/// path, so every part is asked.
+fn names_a_place(value: &str) -> bool {
+    let method = value.split_once(' ').filter(|(method, path)| {
+        path.starts_with('/') && method.chars().all(|c| c.is_ascii_uppercase())
+    });
+    let Some((_, path)) = method.or_else(|| value.split_once("://")) else {
+        return false;
+    };
+    !path.contains(['@', '?', '#', ' ']) && !path.split('/').any(is_opaque)
+}
+
+/// Whether one part of an address could be a credential or a piece of one,
+/// because base64 writes a slash of its own. It is not where it is a few
+/// characters, `id`, `v1`, or is written in words with marks between them.
+fn is_opaque(part: &str) -> bool {
+    let unbroken = part
+        .split(JOINTS)
+        .any(|piece| piece.chars().count() >= UNBROKEN);
+    part.chars().count() > SHORT_PART && (unbroken || !is_worded(part, PART_LETTERS))
+}
+
+/// Whether a value is written in words: none of them goes back to letters after
+/// a digit, and they have at least that many letters on average.
+fn is_worded(value: &str, letters: usize) -> bool {
+    let words = split_words(value);
+    if words.iter().any(|word| has_a_letter_behind_a_digit(word)) {
+        return false;
+    }
+    let counts: Vec<usize> = words
+        .iter()
+        .map(|word| word.chars().filter(|c| c.is_alphabetic()).count())
+        .filter(|count| *count > 0)
+        .collect();
+    !counts.is_empty() && counts.iter().sum::<usize>() >= letters * counts.len()
+}
+
+/// Whether a name says that a person picked the value it holds.
+fn is_picked(name: &str) -> bool {
+    split_words(name)
+        .iter()
+        .any(|word| PICKED_WORDS.contains(&word.as_str()))
+}
+
+/// Whether a value is names joined together: a path, a translation key, a list
+/// of variables, the tag of a generated field. Such a value is as disordered as
+/// a key, because it is long and changes case, but it is written in words. A
+/// digit in front of a letter is no part of a word, so one of those anywhere
+/// makes the value something else. So do groups of one length, which is how a
+/// licence key is printed and how no list of names comes out.
+fn is_made_of_names(value: &str) -> bool {
+    if !value
+        .chars()
+        .all(|character| character.is_alphanumeric() || JOINTS.contains(&character))
+    {
+        return false;
+    }
+    let pieces: Vec<usize> = value
+        .split(JOINTS)
+        .filter(|piece| !piece.is_empty())
+        .map(|piece| piece.chars().count())
+        .collect();
+    let grouped = pieces.len() > 2 && pieces.iter().all(|length| *length == pieces[0]);
+    if pieces.len() < 2 || grouped {
+        return false;
+    }
+    // A long piece answers for itself, or the plain words around an issued one
+    // would speak for it.
+    is_worded(value, NAME_LETTERS)
+        && value
+            .split(JOINTS)
+            .filter(|piece| piece.chars().count() >= UNBROKEN)
+            .all(|piece| is_worded(piece, NAME_LETTERS))
+}
+
+/// Whether a word goes back to letters after a digit, as `958aff` does and
+/// `proto3` does not.
+fn has_a_letter_behind_a_digit(word: &str) -> bool {
+    word.chars()
+        .skip_while(|character| !character.is_numeric())
+        .any(char::is_alphabetic)
+}
+
+/// Whether a value is long enough and disordered enough to be a credential, and
+/// none of the things that look like one and are not.
 fn is_disordered(value: &str) -> bool {
     value.chars().count() >= ENTROPY_LENGTH
         && !value.contains(SLOT_CHARACTERS)
@@ -338,8 +483,25 @@ fn written_value(tail: &str, format: Format) -> Option<&str> {
         comment.map_or(trimmed, |at| &trimmed[..at]).trim_end()
     };
     let reference = value.starts_with('$') || value.contains("${") || value.contains("%(");
-    (!reference).then_some(value)
+    if reference {
+        return shell_default(value);
+    }
+    Some(value)
 }
+
+/// The value the shell, and a settings file read the way the shell reads one,
+/// uses where a variable is not set: what `${NAME:-value}` writes behind the
+/// dash.
+fn shell_default(value: &str) -> Option<&str> {
+    let inside = value.trim_start().strip_prefix("${")?;
+    let (inside, _) = inside.split_once('}')?;
+    let (name, default) = inside.split_once(['-', '='])?;
+    let name = name.strip_suffix(':').unwrap_or(name);
+    name.chars()
+        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        .then_some(default)
+}
+
 /// The name a credential was assigned to, where what an assignment was written
 /// in front of names one.
 ///
@@ -400,7 +562,8 @@ fn split_words(name: &str) -> Vec<String> {
 }
 
 /// Every assignment of a literal a line writes: what stands in front of the
-/// punctuation that joins them, and the quoted value behind it.
+/// punctuation that joins them, and the quoted value behind it, or the one to
+/// fall back on beside a read of the environment.
 fn assignments(line: &str) -> Vec<(&str, &str)> {
     let mut found = Vec::new();
     let bytes = line.as_bytes();
@@ -421,12 +584,32 @@ fn assignments(line: &str) -> Vec<(&str, &str)> {
             b'=' => 1,
             _ => continue,
         };
-        let Some(value) = value_after(&line[index + operator..]) else {
-            continue;
+        let (head, tail) = (&line[..index], &line[index + operator..]);
+        let value = match value_after(tail) {
+            Some(value) => {
+                (!closes_a_text(head, tail)).then(|| shell_default(value).unwrap_or(value))
+            }
+            None => shell_default(tail).or_else(|| fallback(tail)),
         };
-        found.push((&line[..index], value));
+        if let Some(value) = value {
+            found.push((head, value));
+        }
     }
     found
+}
+
+/// Whether the quote `tail` starts with closes a text `head` opened, rather
+/// than opening a value: in `tag.key || ': ' || …` the colon is what the text
+/// says, and nothing is assigned (#230). A quote opens one where the quotes
+/// before it pair up and a mark that takes a text stands in front of it.
+fn closes_a_text(head: &str, tail: &str) -> bool {
+    let Some(quote) = tail.trim_start().chars().next() else {
+        return false;
+    };
+    head.rfind(quote).is_some_and(|last| {
+        let before = &head[..last];
+        before.matches(quote).count() % 2 == 0 && before.trim_end().ends_with(BEFORE_A_TEXT)
+    })
 }
 
 /// The value an assignment gives, where it gives a literal: what a quote
@@ -446,6 +629,69 @@ fn value_after(tail: &str) -> Option<&str> {
     let opened = first.len_utf8();
     let end = trimmed[opened..].find(first)?;
     Some(&trimmed[opened..opened + end])
+}
+
+/// The literal an expression falls back on where the environment does not hold
+/// the value it reads: `process.env.K || "…"`, `os.environ.get("K", "…")`.
+///
+/// It is followed to the end of the value it belongs to, so the next entry of
+/// an object answers for itself. A literal handed to some other function is its
+/// argument, and no value to fall back on.
+fn fallback(tail: &str) -> Option<&str> {
+    // The code so far without the texts in it, and the calls still open in it.
+    let mut code = String::new();
+    let mut calls: Vec<usize> = Vec::new();
+    let mut characters = tail.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '"' | '\'' | '`' => {
+                let inside = &tail[at + character.len_utf8()..];
+                let end = inside.find(character)?;
+                if reads_the_environment(&code) && falls_back(&code, calls.last().copied()) {
+                    return Some(&inside[..end]);
+                }
+                characters.nth(inside[..end].chars().count());
+                continue;
+            }
+            '(' => calls.push(code.len()),
+            ')' => {
+                calls.pop()?;
+            }
+            ',' | ';' | '}' | ']' if calls.is_empty() => return None,
+            _ => {}
+        }
+        code.push(character);
+    }
+    None
+}
+
+/// Whether code reads the environment by one of the words for it.
+fn reads_the_environment(code: &str) -> bool {
+    split_words(code)
+        .iter()
+        .any(|word| ENVIRONMENT_WORDS.contains(&word.as_str()))
+}
+
+/// Whether the text that follows this code is a value to fall back on: it stands
+/// behind a word for `or`, or it is a later argument of the call that reads the
+/// environment or takes the first value there is.
+fn falls_back(code: &str, call: Option<usize>) -> bool {
+    let code = code.trim_end();
+    if BEFORE_A_FALLBACK.iter().any(|mark| code.ends_with(mark)) {
+        return true;
+    }
+    call.filter(|_| code.ends_with(',')).is_some_and(|call| {
+        let called = code[..call]
+            .rsplit(|character: char| {
+                !(character.is_alphanumeric() || matches!(character, '_' | '.' | ':'))
+            })
+            .next()
+            .unwrap_or(code);
+        reads_the_environment(called)
+            || split_words(called)
+                .last()
+                .is_some_and(|last| last == FIRST_OF)
+    })
 }
 
 /// The opaque runs a line is made of: the alphabets every credential is written

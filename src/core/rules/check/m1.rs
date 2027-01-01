@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 
 use crate::core::change::Change;
-use crate::core::classify::FileKind;
+use crate::core::classify::{FileKind, Lang};
 use crate::core::finding::{Detection, Message, Region, Stamp};
 use crate::core::names::{holds_word, names, parts};
 use crate::core::read::{DefinitionKind, TestUnit, TestUnitKind};
@@ -66,6 +66,7 @@ pub fn evaluate(judged: &Judgement) -> Vec<Detection> {
             .filter(|(line, _)| change.after.is_test_line(*line))
             .filter(|(line, double)| !stands_in_for_another(change, *line, double))
             .filter(|(line, _)| !names_a_function(change, *line))
+            .filter(|(_, double)| !is_only_an_alias(double, &production))
             .collect();
         let mut reported: Vec<Double> = Vec::new();
         for (line, double) in first_of_each(&placed) {
@@ -312,7 +313,9 @@ fn tested_stem(test: &str) -> Option<&str> {
 
 /// The first string inside the call that opens after the `at`-th character of
 /// the line, without its delimiters. A string past the bracket that closes the
-/// call is somebody else's argument, `fakeRunner(output)).toBe("clean")`.
+/// call is somebody else's argument, `fakeRunner(output)).toBe("clean")`. One
+/// inside an object or a list is a setting the double was given,
+/// `spawnFake(at, { provider: "codex" })`, and names no module.
 fn first_literal(mask: &Mask, line: u32, at: usize) -> Option<String> {
     let mut depth = 0_usize;
     let code = mask.code(line);
@@ -332,12 +335,27 @@ fn first_literal(mask: &Mask, line: u32, at: usize) -> Option<String> {
         .literal_runs(line)
         .into_iter()
         .find(|literal| literal.start >= at)
-        .filter(|literal| closes.is_none_or(|closes| literal.start < closes))?
+        .filter(|literal| closes.is_none_or(|closes| literal.start < closes))
+        .filter(|literal| !inside_a_value(&code, at, literal.start))?
         .text
         .trim_matches(['"', '\'', '`'])
         .trim()
         .to_string();
     (!inside.is_empty()).then_some(inside)
+}
+
+/// Whether an object or a list opened between two characters of a line is still
+/// open at the second.
+fn inside_a_value(code: &str, from: usize, to: usize) -> bool {
+    let mut depth = 0_usize;
+    for character in code.chars().take(to).skip(from) {
+        match character {
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth > 0
 }
 
 /// The changed production file a double stands in for, where the diff holds one.
@@ -355,6 +373,38 @@ fn resolve<'a>(double: &Double, test: &str, production: &[&'a Change]) -> Option
                 .any(|definition| definition.name == *symbol),
         })
         .map(|(_, path)| path)
+}
+
+/// Whether the production files of this change give a double's name to a type
+/// alias and to nothing else. An alias does nothing, so nothing can stand in
+/// for it, and `fakeEnv` beside `type Env = Record<…>` is a value of that type
+/// (#225). The word it is declared by says so, because the outline gives an
+/// alias and an interface one kind in TypeScript. Go writes `type Clock func()` the same way and hangs methods on it,
+/// so a type there is something a double can answer for.
+fn is_only_an_alias(double: &Double, production: &[&Change]) -> bool {
+    let Double::Symbol(symbol) = double else {
+        return false;
+    };
+    let mut kinds = production.iter().flat_map(|change| {
+        let go = change
+            .after
+            .classification
+            .as_ref()
+            .is_some_and(|classification| classification.lang == Lang::Go);
+        change
+            .after
+            .outline
+            .flatten()
+            .into_iter()
+            .filter(|definition| definition.name == *symbol)
+            .map(|definition| {
+                let code = change.after.mask().code(definition.start_line);
+                let stated: Vec<&str> = words(&code).map(|word| word.text).collect();
+                !go && stated.windows(2).any(|pair| pair == ["type", symbol])
+            })
+            .collect::<Vec<bool>>()
+    });
+    kinds.next().is_some_and(|alias| alias) && kinds.all(|alias| alias)
 }
 
 /// Whether a module specifier names this production file.

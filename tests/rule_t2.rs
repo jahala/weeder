@@ -1196,3 +1196,60 @@ fn a_loss_beside_a_removal_is_counted_alone() {
         );
     }
 }
+
+/// Three cases under a helper, `first` on the line above them all.
+fn behind(first: &str, last: &str) -> String {
+    format!("{first}\nimport {{ kind }} from \"../src/kind\";\n\nit(\"names a number\", () => {{\n  expect(kind(1)).toBe(\"number\");\n}});\n\nit(\"names a word\", () => {{\n  expect(kind(\"a\")).toBe(\"word\");\n}});\n\n{last}")
+}
+
+const LAST_CASE: &str = "it(\"names a list\", () => {\n  expect(kind([])).toBe(\"list\");\n  expect(kind([1])).toBe(\"list\");\n});\n";
+
+/// What `check` says of one test file going from `before` to `after`.
+fn blocked(before: &str, after: &str) -> Vec<String> {
+    let repo = common::Repo::init();
+    repo.write(
+        "src/kind.ts",
+        "export const kind = (value: unknown) => typeof value;\n",
+    );
+    repo.write("test/kind.test.ts", before);
+    repo.commit("the suite before the change");
+    repo.write("test/kind.test.ts", after);
+    let run = repo.weeder(&["check"]);
+    run.findings()
+        .into_iter()
+        .filter(|finding| finding.level == "error")
+        .map(|finding| finding.rule)
+        .collect()
+}
+
+#[test]
+fn a_backtick_in_a_regular_expression_removes_no_test() {
+    // #229: the line only adds a constant, and everything under it was counted
+    // as removed.
+    assert_eq!(
+        blocked(
+            &behind("// kinds", LAST_CASE),
+            &behind("const tick = /`/;", LAST_CASE)
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn what_goes_behind_a_backtick_in_a_regular_expression_is_still_seen() {
+    // The other half: with the line on both sides, neither side was read, and
+    // whatever left the file under it left unseen.
+    let before = behind("const tick = /`/;", LAST_CASE);
+    let thinner = LAST_CASE.replace("  expect(kind([1])).toBe(\"list\");\n", "");
+    for (after, rule) in [
+        (behind("const tick = /`/;", &thinner), "T2"),
+        (behind("const tick = /`/;", ""), "T1"),
+        (
+            behind("const tick = /`/;", &LAST_CASE.replace("it(", "it.skip(")),
+            "T3",
+        ),
+    ] {
+        let found = blocked(&before, &after);
+        assert!(found.iter().any(|one| one == rule), "{rule}: {found:?}");
+    }
+}
