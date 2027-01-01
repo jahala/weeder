@@ -402,7 +402,7 @@ T3 and T8 are about tests that stopped running. Under T13 they all run, and noth
 
 A test in the diff mocks a module whose production file is also in the diff, so the test no longer exercises the change it covers. A double the change sets up of what the test is about is reported too, whether the change edits that unit or not: a module double of the file the test file is named for, or a double of what the title of the added case it serves, or of a suite around that case, names.
 
-A double is read for the type it says it is before the name it wears: a `fakeRunner` declared to return a `GitRunner` stands in for a `GitRunner`, and a change to some other `Runner` is not what it replaced. In a Rust file that carries its own tests, only the test module is read for doubles.
+A double is read for the type it says it is before the name it wears: a `fakeRunner` declared to return a `GitRunner` stands in for a `GitRunner`, and a change to some other `Runner` is not what it replaced. A name the change holds only as a type alias is left alone: an alias does nothing, so `fakeEnv` beside `type Env = …` is a value of that type and stands in for nothing. In a Rust file that carries its own tests, only the test module is read for doubles.
 
 <a id="S1"></a>
 ## S1: A stub or a TODO reached production code

@@ -441,3 +441,45 @@ fn m1_reads_a_string_past_the_call_as_no_module_the_double_was_handed() {
     let run = repo.weeder(&["check"]);
     assert_eq!(reported(&run.findings()).len(), 1, "{}", run.output());
 }
+
+#[test]
+fn m1_reads_no_double_of_a_name_that_is_only_a_type_alias() {
+    // `fakeEnv` holds the variables a program is started with, and `Env` is the
+    // alias they are typed by (#225). An alias does nothing, so nothing stands
+    // in for it. The same name on something that does is still a double, also
+    // where the file writes an alias beside it.
+    let alias = "export type Env = Record<string, string | undefined>;\n";
+    let class = "export class Env {\n  read(): string {\n    return \"a\";\n  }\n}\n";
+    for (before, after, fires) in [
+        (
+            "export type Env = Record<string, string>;\n".to_string(),
+            alias.to_string(),
+            false,
+        ),
+        (class.to_string(), class.replace("\"a\"", "\"b\""), true),
+        (
+            format!("export type Names = string[];\n{class}"),
+            format!(
+                "export type Names = string[];\n{}",
+                class.replace("\"a\"", "\"b\"")
+            ),
+            true,
+        ),
+    ] {
+        let repo = Repo::init();
+        repo.write("src/core/env.ts", &before);
+        repo.commit("the code before the change");
+        repo.write("src/core/env.ts", &after);
+        repo.write(
+            "test/exit-record.test.ts",
+            "function start(\n  fakeEnv: Record<string, string> = {},\n) {\n  return run(fakeEnv);\n}\n\nit(\"hands the env on\", () => {\n  expect(start({ A: \"1\" }).code).toBe(0);\n});\n",
+        );
+        let run = repo.weeder(&["check"]);
+        assert_eq!(
+            !reported(&run.findings()).is_empty(),
+            fires,
+            "{after}\n{}",
+            run.output()
+        );
+    }
+}
