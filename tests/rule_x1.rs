@@ -1009,3 +1009,87 @@ fn a_secret_in_the_place_of_a_route_an_address_or_a_joined_text_still_blocks() {
         assert_eq!(code, 2, "{name}: and it blocks");
     }
 }
+
+// ---------------------------------------------------------------------------
+// A literal beside a read of the environment (#233)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_secret_to_fall_back_on_beside_the_environment_blocks() {
+    let secret = disordered();
+    // Each line as its own language writes it, `{}` for the secret.
+    for (path, lines) in [
+        (
+            "src/config.ts",
+            &[
+                "export const apiKey = process.env.K || '{}';",
+                "export const apiKey = process.env.K ?? \"{}\";",
+                "const client = { region: 'eu', apiKey: process.env.K || '{}' };",
+                "const apiKey = getEnv('K', '{}');",
+            ][..],
+        ),
+        (
+            "src/config.py",
+            &[
+                "api_key = os.environ.get('K', '{}')",
+                "api_key = os.getenv(\"K\") or \"{}\"",
+            ],
+        ),
+        (
+            "src/config.rs",
+            &[
+                "let api_key = env::var(\"K\").unwrap_or(\"{}\".to_string());",
+                "let api_key = env::var(\"K\").unwrap_or_else(|_| \"{}\".into());",
+                "let api_key = env::var(\"K\").unwrap_or_else(|_| String::from(\"{}\"));",
+            ],
+        ),
+        ("config.go", &["apiKey := cmp.Or(os.Getenv(\"K\"), \"{}\")"]),
+        (
+            "deploy.sh",
+            &[
+                "API_KEY=\"${K:-{}}\"",
+                "export API_KEY=${API_KEY:-{}}",
+                "API_KEY=\"${K-{}}\"",
+            ],
+        ),
+        (
+            "deploy.yaml",
+            &["api_key: ${K:-{}}", "api_key: \"${K:-{}}\""],
+        ),
+        (".env", &["API_KEY=${K:-{}}"]),
+    ] {
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|line| line.replace("{}", &secret))
+            .collect();
+        let (found, code) = reported_lines(path, &lines);
+        assert_eq!(
+            found,
+            (1..=lines.len() as u64).collect::<Vec<u64>>(),
+            "{path}: every line carries the same secret"
+        );
+        assert_eq!(code, 2, "{path}: and it blocks");
+    }
+}
+
+#[test]
+fn an_honest_text_beside_the_environment_is_no_credential() {
+    // A file to read, the name of the variable, the value of another entry, a
+    // label handed to a function, and a sentence.
+    let lines = sampled("fallback");
+    assert_eq!(lines.len(), 5);
+    for line in &lines {
+        let longest = line
+            .split(['"'])
+            .max_by_key(|text| text.len())
+            .unwrap_or_default();
+        assert!(
+            entropy(longest) > 4.0 || longest.contains(' '),
+            "`{longest}` has to pass for disorder, or its silence proves nothing"
+        );
+    }
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
+}

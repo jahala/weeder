@@ -473,6 +473,8 @@ An added line carries a known credential prefix, or a high-entropy literal assig
 
 A route, `POST /projects/:id/keys`, and a web address say where to go, so neither is a credential whatever its name says. One that could carry a credential is judged like any other value: an address with a user, a query or a fragment, and either of them with a part that reads like an issued token, as a webhook's address has. In `tag.key || ': ' || tag.value` the colon is what a text says, so nothing is assigned there.
 
+A read of the environment holds no value, but a literal to fall back on beside it does. `process.env.K || "…"`, `os.environ.get("K", "…")`, `env::var("K").unwrap_or(…)`, `cmp.Or(os.Getenv("K"), "…")` and the shell's `${K:-…}` are judged by that literal. A literal handed to some other function beside the read is its argument, and is left alone.
+
 <a id="X2"></a>
 ## X2: A file outside the scope was touched
 

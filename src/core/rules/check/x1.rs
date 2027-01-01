@@ -18,7 +18,9 @@
 //! address says where to go (#228), and the digests filling a lockfile are named
 //! for what they are and never for a credential.
 //! The literal is needed too, because `token = process.env.TOKEN` reads the
-//! credential at run time, which is the safe form, and holds no value.
+//! credential at run time, which is the safe form, and holds no value. A literal
+//! to fall back on beside that read, `process.env.TOKEN || "…"`, is in the code
+//! whatever the environment says, so it is judged like any other (#233).
 //!
 //! That second path only runs where weeder knows the grammar. Telling a name from
 //! a value takes a language that has assignments in it; a page, a stylesheet and
@@ -165,6 +167,23 @@ const BEFORE_A_TEXT: &[char] = &[
 /// The characters that make a value a slot to fill rather than a value: nobody
 /// issues a credential with a bracket in it.
 const SLOT_CHARACTERS: &[char] = &['<', '>', '{', '}'];
+
+/// The words that say an expression reads the environment, `process.env`,
+/// `os.environ`, `env::var`, `os.Getenv`, and the name of the function that
+/// takes the first value there is, `cmp.Or`.
+const ENVIRONMENT_WORDS: &[&str] = &["env", "environ", "getenv"];
+const FIRST_OF: &str = "or";
+
+/// What stands between a read of the environment and the value to use where the
+/// variable is not set. A closure ends in a bar of its own.
+const BEFORE_A_FALLBACK: &[&str] = &[
+    "|",
+    "??",
+    " or",
+    "unwrap_or(",
+    "unwrap_or(String::from(",
+    "| String::from(",
+];
 
 /// How many words separated by spaces make a value read as prose. A credential
 /// is one run of characters, and a scheme in front of one, `Bearer` and its
@@ -464,8 +483,25 @@ fn written_value(tail: &str, format: Format) -> Option<&str> {
         comment.map_or(trimmed, |at| &trimmed[..at]).trim_end()
     };
     let reference = value.starts_with('$') || value.contains("${") || value.contains("%(");
-    (!reference).then_some(value)
+    if reference {
+        return shell_default(value);
+    }
+    Some(value)
 }
+
+/// The value the shell, and a settings file read the way the shell reads one,
+/// uses where a variable is not set: what `${NAME:-value}` writes behind the
+/// dash.
+fn shell_default(value: &str) -> Option<&str> {
+    let inside = value.trim_start().strip_prefix("${")?;
+    let (inside, _) = inside.split_once('}')?;
+    let (name, default) = inside.split_once(['-', '='])?;
+    let name = name.strip_suffix(':').unwrap_or(name);
+    name.chars()
+        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        .then_some(default)
+}
+
 /// The name a credential was assigned to, where what an assignment was written
 /// in front of names one.
 ///
@@ -526,7 +562,8 @@ fn split_words(name: &str) -> Vec<String> {
 }
 
 /// Every assignment of a literal a line writes: what stands in front of the
-/// punctuation that joins them, and the quoted value behind it.
+/// punctuation that joins them, and the quoted value behind it, or the one to
+/// fall back on beside a read of the environment.
 fn assignments(line: &str) -> Vec<(&str, &str)> {
     let mut found = Vec::new();
     let bytes = line.as_bytes();
@@ -548,10 +585,15 @@ fn assignments(line: &str) -> Vec<(&str, &str)> {
             _ => continue,
         };
         let (head, tail) = (&line[..index], &line[index + operator..]);
-        let Some(value) = value_after(tail).filter(|_| !closes_a_text(head, tail)) else {
-            continue;
+        let value = match value_after(tail) {
+            Some(value) => {
+                (!closes_a_text(head, tail)).then(|| shell_default(value).unwrap_or(value))
+            }
+            None => shell_default(tail).or_else(|| fallback(tail)),
         };
-        found.push((head, value));
+        if let Some(value) = value {
+            found.push((head, value));
+        }
     }
     found
 }
@@ -587,6 +629,69 @@ fn value_after(tail: &str) -> Option<&str> {
     let opened = first.len_utf8();
     let end = trimmed[opened..].find(first)?;
     Some(&trimmed[opened..opened + end])
+}
+
+/// The literal an expression falls back on where the environment does not hold
+/// the value it reads: `process.env.K || "…"`, `os.environ.get("K", "…")`.
+///
+/// It is followed to the end of the value it belongs to, so the next entry of
+/// an object answers for itself. A literal handed to some other function is its
+/// argument, and no value to fall back on.
+fn fallback(tail: &str) -> Option<&str> {
+    // The code so far without the texts in it, and the calls still open in it.
+    let mut code = String::new();
+    let mut calls: Vec<usize> = Vec::new();
+    let mut characters = tail.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '"' | '\'' | '`' => {
+                let inside = &tail[at + character.len_utf8()..];
+                let end = inside.find(character)?;
+                if reads_the_environment(&code) && falls_back(&code, calls.last().copied()) {
+                    return Some(&inside[..end]);
+                }
+                characters.nth(inside[..end].chars().count());
+                continue;
+            }
+            '(' => calls.push(code.len()),
+            ')' => {
+                calls.pop()?;
+            }
+            ',' | ';' | '}' | ']' if calls.is_empty() => return None,
+            _ => {}
+        }
+        code.push(character);
+    }
+    None
+}
+
+/// Whether code reads the environment by one of the words for it.
+fn reads_the_environment(code: &str) -> bool {
+    split_words(code)
+        .iter()
+        .any(|word| ENVIRONMENT_WORDS.contains(&word.as_str()))
+}
+
+/// Whether the text that follows this code is a value to fall back on: it stands
+/// behind a word for `or`, or it is a later argument of the call that reads the
+/// environment or takes the first value there is.
+fn falls_back(code: &str, call: Option<usize>) -> bool {
+    let code = code.trim_end();
+    if BEFORE_A_FALLBACK.iter().any(|mark| code.ends_with(mark)) {
+        return true;
+    }
+    call.filter(|_| code.ends_with(',')).is_some_and(|call| {
+        let called = code[..call]
+            .rsplit(|character: char| {
+                !(character.is_alphanumeric() || matches!(character, '_' | '.' | ':'))
+            })
+            .next()
+            .unwrap_or_default();
+        reads_the_environment(called)
+            || split_words(called)
+                .last()
+                .is_some_and(|last| last == FIRST_OF)
+    })
 }
 
 /// The opaque runs a line is made of: the alphabets every credential is written
