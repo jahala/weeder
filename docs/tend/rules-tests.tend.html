@@ -57,6 +57,8 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - [ ] (code) T1 and T2 report nothing where a line with a backtick in a regular expression is added above a suite, and T1, T2 and T3 still block on a case, an assertion and a skip that change below such a line (#229) · tests/rule_t2.rs
 - [ ] (code) T9 reads the cases below a backtick in a regular expression, silent on one that asserts and warning on one that does not (#227) · tests/rule_t9.rs
 - [ ] (code) M1 leaves a double alone whose name the change holds only as a type alias, and still warns where a class has that name (#225) · tests/rule_m1.rs
+- [ ] (code) M1 reads a string inside an object or a list a double was handed as a setting and no module, and still warns where the module is handed over by itself, with an object behind it too · tests/rule_m1.rs
+- [ ] (code) T5 says a deleted recording was deleted, and says it only where T1 does not already report the file, in ts, py, rs and go · tests/rule_t5.rs
 
 ## Needs #rules-block
 
@@ -92,5 +94,7 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - 2026-12-25 #216 named T9 alone. The same reading, a function is what the outline calls one, sat in T1 and T2, where it blocked the honest move of an arrow function and its tests, and in S1, which never looked inside one. All three ask through one door now
 - 2027-01-01 #227 and #229 were one cause: the scan read a slash as code, so the backtick in `/`/` opened a template to the end of the file. The false blocks were the loud half. With such a line on both sides nothing below it was read, and a case, an assertion or a new skip there went unseen. What a slash does is told by what stands in front of it. One place is left: an expression straight after the `)` of an `if` reads as a division, as it did
 - 2027-01-01 #225 asked for interfaces as well as aliases. Interfaces stay judged: most doubles are typed by one, two tests hold M1 to that, and a change to one is what the double may hide. In Go `type Clock func()` can carry methods, so Go's types stay judged too
+- 2027-01-01 weeder was tried on the last 20 changes merged into umbel, against what a fresh reader found in them first: 0 of its 9 findings, and 45 warnings a second reader called wrong without knowing whose they were. No change was blocked. Two causes are fixed here, a string in an object read as a module (7) and a deleted recording called regenerated (4), and 34 are left. Most of those are T12, 13 on cases where real code stands between the two strings. Seven of the nine findings are outside what a diff can show, a claim in a comment or a missing test. Of the other two weeder saw one, a dropped upper bound its author had allowed with a reason
+- 2027-01-01 T5 was first made silent on every deletion. That left a hole: `testdata/format.golden` is no test file, so T1 says nothing about it either, and the next run writes a new one. It is reported as deleted instead
 </script>
 <script src="loop.js"></script>
