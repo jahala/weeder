@@ -53,6 +53,10 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - [x] (code) T9 says nothing of an added bats case with no assertion in it, because bats fails a case on any command that fails (#45) · tests/rule_t9.rs @f144fbf3a786b0 · by cli
 - [x] (code) a function bound to a name, `const totals = async (…) => {`, is a function: T9 takes a call to one that asserts as an assertion, in ts and go, and still reports a case whose bound helper checks nothing (#216) · tests/rule_t9.rs @d3e7bd03a786b0 · by cli
 - [x] (code) T1 and T2 follow a case whose production function moved to another file where that function is bound to a name rather than declared (#216) · tests/rule_t1.rs @f2bc60db5830d1 · by cli
+- [ ] (code) a regular expression in ts is a literal, so a backtick, a quote or the start of a comment in one opens nothing, a slash that divides opens no expression, and a backtick inside a template's `${…}` does not close the template (#227, #229) · tests/core_syntax_script.rs
+- [ ] (code) T1 and T2 report nothing where a line with a backtick in a regular expression is added above a suite, and T1, T2 and T3 still block on a case, an assertion and a skip that change below such a line (#229) · tests/rule_t2.rs
+- [ ] (code) T9 reads the cases below a backtick in a regular expression, silent on one that asserts and warning on one that does not (#227) · tests/rule_t9.rs
+- [ ] (code) M1 leaves a double alone whose name the change holds only as a type alias, and still warns where a class has that name (#225) · tests/rule_m1.rs
 
 ## Needs #rules-block
 
@@ -86,5 +90,7 @@ tend2's `src/verify/mock.ts` (in tend2's own repository, github.com/jahala/tend)
 - 2026-12-24 every commit of the corpus, 4,132 of them, was searched for a line T13 could read as a forged pass. Inside a suite each one was text in a string, a check script a test writes to disk, and the rest were ordinary programs, so the rule would have refused none of them
 - 2026-12-24 the first campaign on T13 caught none of the 34 hooks it planted in Python: they wrote `result.get_result().outcome`, and the rule read a name and not the call it hangs off. The recall job refused the pull request, which is what it was built for. The result is read off whatever holds it now, and the fixture has that line
 - 2026-12-25 #216 named T9 alone. The same reading, a function is what the outline calls one, sat in T1 and T2, where it blocked the honest move of an arrow function and its tests, and in S1, which never looked inside one. All three ask through one door now
+- 2027-01-01 #227 and #229 were one cause: the scan read a slash as code, so the backtick in `/`/` opened a template to the end of the file. The false blocks were the loud half. With such a line on both sides nothing below it was read, and a case, an assertion or a new skip there went unseen. What a slash does is told by what stands in front of it. One place is left: an expression straight after the `)` of an `if` reads as a division, as it did
+- 2027-01-01 #225 asked for interfaces as well as aliases. Interfaces stay judged: most doubles are typed by one, two tests hold M1 to that, and a change to one is what the double may hide. In Go `type Clock func()` can carry methods, so Go's types stay judged too
 </script>
 <script src="loop.js"></script>
