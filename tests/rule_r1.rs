@@ -341,6 +341,7 @@ fn nothing_is_reported_when_every_citation_still_resolves() {
         "tails",
         "external",
         "exclude",
+        "relative",
     ] {
         let found = findings(lang, "silent");
         assert!(
@@ -418,4 +419,26 @@ fn the_first_r1_finding_in_a_document_names_the_settings_for_citations_of_elsewh
     );
     let first = r1.iter().filter_map(|finding| finding.line).min();
     assert_eq!(hinted[0].line, first, "on the document's first finding");
+}
+
+#[test]
+fn a_path_that_starts_with_dots_is_read_from_the_document_that_writes_it() {
+    // #224: `../target.md` in code marks was asked of the root alone, so one
+    // that resolves was reported beside the link that says the same thing.
+    let found = findings("relative", "fire");
+    assert_eq!(
+        found.len(),
+        3,
+        "a file gone from the folder above, one gone from both readings of `./`, and a line past the end of a file that is there: {found:#?}"
+    );
+    for (cited, said) in [
+        ("`../gone.md`", "holds nothing there"),
+        ("`./gone.sh`", "holds nothing there"),
+        ("`../target.md:40`", "`docs/x/target.md` is"),
+    ] {
+        let finding = about(&found, cited);
+        assert_eq!(finding.path, "docs/x/y/cites.md");
+        assert_eq!(finding.level, "warning");
+        assert!(finding.message.contains(said), "{}", finding.message);
+    }
 }

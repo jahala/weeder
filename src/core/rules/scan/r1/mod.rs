@@ -21,6 +21,10 @@
 //! it, and it names one place exactly, never a file of that name somewhere
 //! else. A URL and an anchor in the same page are not places in this tree.
 //!
+//! A path that starts with `./` or `../` says where it is read from, so it is
+//! resolved from the document's directory wherever it is written. `./` is also
+//! how a command is run from the root, so that one is asked of the root too.
+//!
 //! A citation is read whole. The `:line` or `:start-end` written on the end of
 //! a path is part of what the document claimed, so a path that resolves is
 //! still answered: a line past the end of the file is reported with the length
@@ -86,7 +90,7 @@ pub fn evaluate(tree: &Tree, config: &Config) -> Vec<Detection> {
         let mut anchors: Vec<Option<Anchor>> = vec![None; citations.len()];
         for (index, citation) in citations.iter().enumerate() {
             let resolved = match citation.kind {
-                Kind::Path => place(tree, &citation.text, &extensions, external),
+                Kind::Path => place(tree, &file.path, &citation.text, &extensions, external),
                 Kind::Link => linked(tree, &file.path, &citation.text),
                 Kind::Command | Kind::Symbol => continue,
             };
