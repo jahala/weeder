@@ -686,7 +686,7 @@ fn falls_back(code: &str, call: Option<usize>) -> bool {
                 !(character.is_alphanumeric() || matches!(character, '_' | '.' | ':'))
             })
             .next()
-            .unwrap_or_default();
+            .unwrap_or(code);
         reads_the_environment(called)
             || split_words(called)
                 .last()
