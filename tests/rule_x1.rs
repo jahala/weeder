@@ -911,6 +911,21 @@ fn plain_words_around_an_issued_token_do_not_speak_for_it() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Routes and addresses (#228)
+// ---------------------------------------------------------------------------
+
+/// The value the fire fixture assigns by its name alone, read off the fixture so
+/// this file never spells one.
+fn disordered() -> String {
+    fixture_file("X1", "ts", "fire/after", "src/config.ts")
+        .lines()
+        .find(|line| line.contains(DISORDERED))
+        .and_then(quoted)
+        .map(ToString::to_string)
+        .expect("the fire fixture assigns a disordered value")
+}
+
 /// The lines of an added file X1 reports, and the code the run left with.
 fn reported_lines(path: &str, lines: &[String]) -> (Vec<u64>, i32) {
     let repo = common::Repo::init();
@@ -925,4 +940,62 @@ fn reported_lines(path: &str, lines: &[String]) -> (Vec<u64>, i32) {
         .filter_map(|finding| finding.line)
         .collect();
     (found, run.code)
+}
+
+/// The lines a fixture of no one language adds, each a value under a name that
+/// says key, long and mixed enough to pass for a credential.
+fn sampled(folder: &str) -> Vec<String> {
+    fixture_file("X1", folder, "silent/after", "src/config.ts")
+        .lines()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_route_and_an_address_are_no_credential() {
+    let lines = sampled("places");
+    assert_eq!(lines.len(), 5);
+    for (name, path) in LANGUAGES {
+        let (found, _) = reported_lines(path, &lines);
+        assert_eq!(found, Vec::<u64>::new(), "{name}: {lines:#?}");
+    }
+}
+
+#[test]
+fn a_secret_in_the_place_of_a_route_or_an_address_still_blocks() {
+    let secret = disordered();
+    // `{}` is where the secret goes, and a value with one in it is a slot to
+    // fill, so this file trips no rule of its own.
+    let lines: Vec<String> = [
+        // A quoted key, whole, and one that is a route.
+        r#"  "api-key": "{}","#,
+        r#"  "POST /projects/:id/keys": "{}","#,
+        r#"  'key':'{}',"#,
+        // A name that ends in `key`, and an entry of an object.
+        r#"  signing_key = "{}""#,
+        r#"  const client = connect({ region: "eu", apiKey: "{}" });"#,
+        // A route and an address that carry one.
+        r#"  hook_token: "POST /services/{}","#,
+        r#"  hook_token: "https://hooks.example.com/services/T0/{}","#,
+        r#"  hook_token: "https://example.com/hook?sig={}","#,
+        r#"  db_password: "postgres://app:{}@db.example.com/main","#,
+        // A scheme in front of one is no method in front of a route.
+        r#"  api_key: "Bearer {}","#,
+        // Written inside a text, and behind a joined one.
+        r#"  body = '{"apiKey": "{}"}'"#,
+        r#"  text = label + ': ' + call({ 'key': '{}' })"#,
+        r#"  /* don't */ 'key': '{}',"#,
+    ]
+    .iter()
+    .map(|line| line.replace("{}", &secret))
+    .collect();
+    for (name, path) in LANGUAGES {
+        let (found, code) = reported_lines(path, &lines);
+        assert_eq!(
+            found,
+            (1..=lines.len() as u64).collect::<Vec<u64>>(),
+            "{name}: every line carries the same secret"
+        );
+        assert_eq!(code, 2, "{name}: and it blocks");
+    }
 }

@@ -14,8 +14,9 @@
 //! secret. Both halves are needed: a long random string under a plain name is a
 //! fixture, a short readable string under a key name is a setting, a sentence
 //! under a key name is the message a form shows about one (#93), names joined
-//! together are a path or the key of a translation (#178), and the digests
-//! filling a lockfile are named for what they are and never for a credential.
+//! together are a path or the key of a translation (#178), a route or a public
+//! address says where to go (#228), and the digests filling a lockfile are named
+//! for what they are and never for a credential.
 //! The literal is needed too, because `token = process.env.TOKEN` reads the
 //! credential at run time, which is the safe form, and holds no value.
 //!
@@ -148,6 +149,12 @@ pub fn published_examples() -> Vec<(String, &'static str)> {
 /// base64 of random bytes.
 const ENTROPY_LENGTH: usize = 20;
 const ENTROPY_BITS: f64 = 4.0;
+
+/// How long a part of an address is before it is asked whether it is written in
+/// words, and how many letters those have on average. Fewer than in names,
+/// because a file is called `app_keys.htm`.
+const SHORT_PART: usize = 3;
+const PART_LETTERS: usize = 3;
 
 /// The characters that make a value a slot to fill rather than a value: nobody
 /// issues a credential with a bracket in it.
@@ -299,10 +306,34 @@ fn set_and_disordered(line: &str, format: Format) -> Option<String> {
 }
 
 /// Whether a value assigned to a key-like name reads as a credential: it is
-/// disordered, and it is not made of names, unless its own name says a person
-/// picked it.
+/// disordered, it is no place to go, and it is not made of names, unless its
+/// own name says a person picked it.
 fn is_a_credential(name: &str, value: &str) -> bool {
-    is_disordered(value) && (is_picked(name) || !is_made_of_names(value))
+    is_disordered(value) && !names_a_place(value) && (is_picked(name) || !is_made_of_names(value))
+}
+
+/// Whether a value is a route, `POST /projects/:id/keys`, or a web address, and
+/// nothing in it could be the credential. An address with a user, a query or a
+/// fragment may carry one there, and a webhook carries its own as a part of the
+/// path, so every part is asked.
+fn names_a_place(value: &str) -> bool {
+    let method = value.split_once(' ').filter(|(method, path)| {
+        path.starts_with('/') && method.chars().all(|c| c.is_ascii_uppercase())
+    });
+    let Some((_, path)) = method.or_else(|| value.split_once("://")) else {
+        return false;
+    };
+    !path.contains(['@', '?', '#', ' ']) && !path.split('/').any(is_opaque)
+}
+
+/// Whether one part of an address could be a credential or a piece of one,
+/// because base64 writes a slash of its own. It is not where it is a few
+/// characters, `id`, `v1`, or is written in words with marks between them.
+fn is_opaque(part: &str) -> bool {
+    let unbroken = part
+        .split(JOINTS)
+        .any(|piece| piece.chars().count() >= UNBROKEN);
+    part.chars().count() > SHORT_PART && (unbroken || !is_worded(part, PART_LETTERS))
 }
 
 /// Whether a value is written in words: none of them goes back to letters after

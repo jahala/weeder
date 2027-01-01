@@ -1,0 +1,5 @@
+  "POST /projects/:id/keys": "POST /api/v1/projects/:id/keys",
+  "POST /projects/:id/keys/:key/revoke": "DELETE /api/v1/projects/:id/keys/:key",
+  create_key: "POST /api/v1/projects/:id/keys",
+  keys_page: "https://secure.example.com/app_keys.htm",
+  password_page: "https://id.example.com/v2/me/change-Password",
