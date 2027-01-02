@@ -63,5 +63,6 @@ fn finding(path: &str, line: u32, marker: &Marker) -> Detection {
             description: "delete the line that carries the marker.".to_string(),
             replacement: None,
         }),
+        tally: None,
     }
 }

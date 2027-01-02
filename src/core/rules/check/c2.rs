@@ -126,5 +126,6 @@ fn finding(path: &str, line: u32, pattern: &str, hidden: &[String]) -> Detection
             next: "narrow the pattern to what a build wrote, or take it back out.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

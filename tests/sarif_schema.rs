@@ -2,6 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use jsonschema::Validator;
+use weeder::core::act::told_once;
+use weeder::core::finding::Tally;
 use weeder::core::sarif::{render, to_json, Context, Log};
 use weeder::core::{Finding, Fix, Level, Message, Region, Suppression, SuppressionSource};
 
@@ -51,6 +53,8 @@ fn finding(rule: &str, level: Level, path: &str, start_line: u32) -> Finding {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }
 
@@ -96,6 +100,36 @@ fn finding_with_a_fix_validates_against_the_vendored_schema() {
     });
     findings.push(removal);
     assert_validates(&render(&findings, &context()));
+}
+
+/// One act over two files and two rules, each place with words and a fix of its
+/// own, which is the most a result carries.
+#[test]
+fn an_act_of_many_places_validates_against_the_vendored_schema() {
+    let places: Vec<Finding> = [
+        ("T1", "a.test.ts"),
+        ("T2", "a.test.ts"),
+        ("T1", "b.test.ts"),
+    ]
+    .into_iter()
+    .map(|(rule, path)| {
+        let mut finding = finding(rule, Level::Block, path, 4);
+        finding.message.why = "nothing watches it.".to_string();
+        finding.tally = Some(Tally {
+            of: ["opens".to_string()].into(),
+            opening: "`opens` disappeared from".to_string(),
+        });
+        finding.fix = Some(Fix {
+            description: "put the test back.".to_string(),
+            replacement: Some("it(\"opens\")".to_string()),
+        });
+        finding
+    })
+    .collect();
+    let told = told_once(places);
+    assert_eq!(told.len(), 1, "one act: {told:#?}");
+    assert_eq!(told[0].told().len(), 3, "and every place in it");
+    assert_validates(&render(&told, &context()));
 }
 
 #[test]

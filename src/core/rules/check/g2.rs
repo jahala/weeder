@@ -75,5 +75,6 @@ fn finding(path: &str, change: &Change, blob: Blob) -> Detection {
                 .to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

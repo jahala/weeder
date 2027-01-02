@@ -73,5 +73,6 @@ fn finding(
             next: format!("upgrade `{}`, or raise [thresholds] dependency_lag and say why.", pin.package),
         },
         fix: None,
+        tally: None,
     }
 }

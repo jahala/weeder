@@ -69,5 +69,6 @@ fn manifest(change: &Change, scope: &[String]) -> Option<Detection> {
             next: "read the change to the manifest yourself, and land it on its own if it was not part of the work.".to_string(),
         },
         fix: None,
+        tally: None,
     })
 }

@@ -150,5 +150,6 @@ fn finding(path: &str, gone: bool, alongside: &str, production: usize) -> Detect
         region: None,
         message,
         fix: None,
+        tally: None,
     }
 }

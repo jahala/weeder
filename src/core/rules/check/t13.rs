@@ -213,5 +213,6 @@ fn finding(path: &str, line: u32, written: &str) -> Detection {
             next: "let the runner's own answer stand, or write why this one replaces it in a `Weeder-allow: T13` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

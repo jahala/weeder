@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Block,
@@ -33,6 +35,47 @@ pub struct Finding {
     pub message: Message,
     pub fix: Option<Fix>,
     pub suppressed: Option<crate::core::suppress::Suppression>,
+    /// What this finding counts in its file, where its words carry a count.
+    pub tally: Option<Tally>,
+    /// The findings this one tells as one act, the first of them included.
+    /// Empty where it speaks for itself alone.
+    pub together: Vec<Finding>,
+}
+
+/// What a finding counts in its file, by name, and how a sentence about it
+/// opens, which a count of files then closes: "`opens` disappeared from". A
+/// count differs from file to file where the act does not, so a rule that
+/// counts says beside it what it means: T1 and T2 the tests that went, C5 the
+/// checker that was told to look away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tally {
+    pub of: BTreeSet<String>,
+    pub opening: String,
+}
+
+impl Finding {
+    /// Every finding this one speaks for: those it tells together, or itself.
+    #[must_use]
+    pub fn told(&self) -> &[Finding] {
+        if self.together.is_empty() {
+            std::slice::from_ref(self)
+        } else {
+            &self.together
+        }
+    }
+
+    /// The rules that found what this finding tells, its own first. Each is
+    /// allowed by its own trailer.
+    #[must_use]
+    pub fn rules(&self) -> Vec<&str> {
+        let mut rules = vec![self.rule.as_str()];
+        for one in &self.together {
+            if !rules.contains(&one.rule.as_str()) {
+                rules.push(&one.rule);
+            }
+        }
+        rules
+    }
 }
 
 impl Level {
@@ -77,6 +120,8 @@ pub struct Detection {
     pub region: Option<Region>,
     pub message: Message,
     pub fix: Option<Fix>,
+    /// The tests this detection says are gone, where that is what it says.
+    pub tally: Option<Tally>,
 }
 
 impl Detection {
@@ -87,6 +132,8 @@ impl Detection {
         Finding {
             rule: rule.to_string(),
             level,
+            tally: self.tally,
+            together: Vec::new(),
             path: self.path,
             region: self.region,
             message: self.message,

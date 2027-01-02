@@ -335,6 +335,8 @@ fn a_message_markdown_would_misread_reads_as_it_was_written() {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     };
     let body = Body::read(&comment::render(&[finding], &page(None)));
 
@@ -394,6 +396,8 @@ fn finding(rule: &str, level: Level, path: &str, line: u32, parts: [&str; 3]) ->
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }
 

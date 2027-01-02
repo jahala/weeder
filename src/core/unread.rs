@@ -52,6 +52,8 @@ pub fn notice(paths: &[&str]) -> Option<Finding> {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     })
 }
 

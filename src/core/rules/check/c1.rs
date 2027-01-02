@@ -204,6 +204,7 @@ fn guardrail(path: &str) -> Detection {
             next: "revert it, or land the guardrail change on its own with a `Weeder-allow: C1` trailer saying why, so a person reads it.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -221,5 +222,6 @@ fn limits(path: &str, line: u32) -> Detection {
             next: "revert the section, or land the change to the limits on its own with a `Weeder-allow: C1` trailer saying why, so a person reads it.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

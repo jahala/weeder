@@ -92,5 +92,7 @@ fn notice(written: &str, count: usize) -> Finding {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }

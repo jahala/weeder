@@ -90,5 +90,6 @@ fn finding(path: &str, line: u32, marker: &str, days: i64, allowed: i64) -> Dete
             next: "do the work, write it down where work is tracked, or delete the marker.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

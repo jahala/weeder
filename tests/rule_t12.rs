@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{fixture, fixture_file, Finding, Repo};
+use common::{asked_for, fixture, fixture_file, Finding, Repo};
 
 /// A language, the file its case is added to, the literal the case echoes,
 /// the line the fire fixture's check compares on, and the check the neighbour
@@ -67,7 +67,7 @@ fn t12_warns_when_an_added_case_checks_only_that_its_literal_came_back() {
             "{name}: the fire fixture writes the literal once going in and once in the check"
         );
         let repo = fixture("T12", name, "fire");
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("T12", &repo);
         let findings = reported(&run.findings());
         assert_eq!(
             findings.len(),
@@ -111,7 +111,7 @@ fn t12_stays_silent_when_the_case_checks_what_the_code_makes_of_its_input() {
             changed(&repo).contains(&language.test.to_string()),
             "{name}: the neighbour adds its case to the same file"
         );
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("T12", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),
@@ -132,7 +132,7 @@ fn t12_judges_only_the_cases_a_change_adds() {
         let text =
             std::fs::read_to_string(repo.root().join(language.test)).expect("the test file reads");
         repo.write(language.test, &format!("{text}\n"));
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("T12", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),

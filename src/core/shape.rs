@@ -163,6 +163,8 @@ impl Shape {
             },
             fix: None,
             suppressed: None,
+            tally: None,
+            together: Vec::new(),
         }
     }
 }

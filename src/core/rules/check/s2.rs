@@ -440,5 +440,6 @@ fn finding(path: &str, line: u32, swallowed: &Swallowed) -> Detection {
             next: "log the failure, wrap it for the caller, hand it on, or say in a comment why it is right to drop it.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

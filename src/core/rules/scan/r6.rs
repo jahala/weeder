@@ -75,5 +75,6 @@ fn finding(path: &str, character: char, held: &Held) -> Detection {
             next: "delete it, or write it as the escape the language reads where the program needs the character.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

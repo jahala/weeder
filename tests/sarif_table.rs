@@ -19,6 +19,8 @@ fn finding(rule: &str, level: Level, path: &str, start_line: u32, what: &str) ->
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }
 

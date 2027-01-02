@@ -159,6 +159,7 @@ pub(super) fn scripts_made_no_ops(path: &str, change: &Change) -> Vec<Detection>
                     next: "restore the command it ran, or write why the script may not fail in a `Weeder-allow: C4` trailer.".to_string(),
                 },
                 fix: None,
+                tally: None,
             });
         }
     }

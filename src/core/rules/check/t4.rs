@@ -176,5 +176,6 @@ fn finding(path: &str, line: u32, widening: &Widening) -> Detection {
             next: "put the number back, or say in the change what made the old one wrong.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

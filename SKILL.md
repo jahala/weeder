@@ -285,8 +285,9 @@ the network and says nothing about allowances, which every rule takes the way
 the list under Working against weeder describes. `--format table` is the default and
 `--format json` is for a program. A repository's own shapes come after the
 catalogue, marked. Only unambiguous rules block by
-default; everything else warns, and a warning is for the human at the pull
-request rather than for the agent.
+default; the rest warn, and a warning is for the human at the pull
+request rather than for the agent. T12 and M1 are off until `weeder.toml` gives
+them a level under `[rules]`.
 
 ```bash
 weeder rules

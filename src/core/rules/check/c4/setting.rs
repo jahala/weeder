@@ -58,6 +58,7 @@ pub(super) fn settings_loosened(path: &str, change: &Change) -> Vec<Detection> {
                 }),
                 message: how,
                 fix: None,
+                tally: None,
             });
         }
     }

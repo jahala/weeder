@@ -20,12 +20,12 @@
 //! whole change holds more of than its base did. It is reported once for a file,
 //! at the first line that says it, however many do.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::core::block;
 use crate::core::change::{Change, Side};
 use crate::core::classify::{FileKind, Lang};
-use crate::core::finding::{Detection, Message, Region, Stamp};
+use crate::core::finding::{Detection, Message, Region, Stamp, Tally};
 use crate::core::rules::check::Judgement;
 use crate::core::syntax::Mask;
 
@@ -341,5 +341,9 @@ fn finding(path: &str, line: u32, times: usize, said: &str) -> Detection {
             next: "fix what the checker saw, or write the reason beside it on the same line.".to_string(),
         },
         fix: None,
+        tally: Some(Tally {
+            of: BTreeSet::from([said.to_string()]),
+            opening: format!("a checker was told to look away: `{said}` in"),
+        }),
     }
 }

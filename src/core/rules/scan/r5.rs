@@ -50,5 +50,6 @@ fn finding(hidden: &Hidden) -> Detection {
             next: "collect it again, delete it, or say in the configuration why it is kept out.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

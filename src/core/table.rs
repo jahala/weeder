@@ -10,7 +10,8 @@ use crate::core::suppress::{Suppression, SuppressionSource, MARKER, TRAILER};
 
 /// One row per finding for a terminal: level, rule, `path:line`, the what, and
 /// under it, indented beneath the rule, why it matters and what to do next,
-/// each wrapped to a readable width. An allowance this run did not honour is
+/// each wrapped to a readable width. A finding that tells an act done in many
+/// places names the first on its row and the others last. An allowance this run did not honour is
 /// read back under those, so nobody wonders whether weeder saw it. Block
 /// findings first, then warnings, then notes; inside a level by path then line.
 /// The last line counts each level.
@@ -121,6 +122,10 @@ fn written(findings: &[Finding], closing: &str) -> String {
                 table.push_str(&format!("{indent}{label:<LABEL_WIDTH$}{part}\n"));
             }
         }
+        for (index, place) in row.also.iter().enumerate() {
+            let label = if index == 0 { "also" } else { "" };
+            table.push_str(&format!("{indent}{label:<LABEL_WIDTH$}{place}\n"));
+        }
     }
 
     table.push_str(closing);
@@ -171,6 +176,8 @@ struct Row {
     path: String,
     line: u32,
     place: String,
+    /// The other places of the act this row tells, one to a line.
+    also: Vec<String>,
     what: String,
     why: String,
     next: String,
@@ -179,20 +186,27 @@ struct Row {
     said: String,
 }
 
+/// Where a finding is, as `path:line`, or the path alone for a whole file.
+fn place(finding: &Finding) -> String {
+    match region(finding) {
+        Some(region) => format!("{}:{}", finding.path, region.start_line),
+        None => finding.path.clone(),
+    }
+}
+
 fn row(finding: &Finding) -> Row {
     let [what, why, next] = parts(finding);
     let line = region(finding).map(|region| region.start_line).unwrap_or(0);
-    let place = if line == 0 {
-        finding.path.clone()
-    } else {
-        format!("{}:{}", finding.path, line)
-    };
+    let mut places: Vec<String> = finding.told().iter().map(place).collect();
+    places.dedup();
+    let place = places.remove(0);
     Row {
         level: sarif_level(finding.level),
         rule: finding.rule.clone(),
         path: finding.path.clone(),
         line,
         place,
+        also: places,
         what: what.to_string(),
         why: why.to_string(),
         next: next.to_string(),

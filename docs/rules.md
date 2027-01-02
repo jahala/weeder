@@ -14,6 +14,11 @@ check rule and a bite rule are `block`, `warn` or `off`; a scan rule is `on` or
 are for the person at the pull request, not an instruction to the agent that
 wrote it.
 
+T12 and M1 are off until a repository asks for them, with `T12 = "warn"` or
+`M1 = "warn"` under `[rules]` or an override. Both look for tests that check
+nothing. On forty changes merged in real repositories they spoke twenty-five
+times, and a careful reader kept none of it.
+
 weeder does not offer the `bite` face today, so the one rule under it reports
 nothing: `docs/bite-2026-09.md` holds the measurement that left the face
 unshipped, and what would turn it back on.
@@ -182,6 +187,20 @@ A level the repository writes caps those findings too. `D1 = "warn"` blocks
 nothing, and a finding that asked for a quieter level than the one written keeps
 its own. `off` silences the rule. A rule the repository leaves out of `[rules]`
 reports each finding at the level its detector asked for.
+
+### One act, one finding
+
+A change that takes the same test out of a hundred files does one thing, and
+weeder reports it once: one finding that counts the places and names every one.
+Findings of one rule are one act where they stand at the same level, under the
+same allowance or none, and say the same words of each place. T1, T2
+and C5 count something in each file, so for them the act is what they count: the
+tests that went, by name, or the checker that was told to look away. Where T1
+and T2 see the same tests gone from one file they report it together. An
+allowance still answers for its own rule alone, so letting such a finding
+through takes a `Weeder-allow:` trailer for each rule it names. Two acts that
+differ, a `TODO` and a `FIXME`, stay two findings. `check` reports this way in
+every format; `scan` and `bite` report each place on its own.
 
 ## Allowing a finding through
 
@@ -380,7 +399,7 @@ A double is read through the same words M1 reads one by, `mock`, `stub`, `fake`,
 <a id="T12"></a>
 ## T12: An added test only checks that its input came back
 
-`check` · warns by default
+`check` · off by default, warns where `weeder.toml` asks for it
 
 A test case the change added checks nothing but that a string it passed in comes back out: every assertion holds what it reads to a string literal, outside the value it reads, that the case already wrote on an earlier line that is not a check, a prop, an argument or a fake's message. A literal of nothing but punctuation is no message and is passed over. A check that holds the answer to a literal of its own, the input with what the code adds to it, is left alone.
 
@@ -398,7 +417,7 @@ T3 and T8 are about tests that stopped running. Under T13 they all run, and noth
 <a id="M1"></a>
 ## M1: A test mocks the unit it should exercise
 
-`check` · warns by default
+`check` · off by default, warns where `weeder.toml` asks for it
 
 A test in the diff mocks a module whose production file is also in the diff, so the test no longer exercises the change it covers. A double the change sets up of what the test is about is reported too, whether the change edits that unit or not: a module double of the file the test file is named for, or a double of what the title of the added case it serves, or of a suite around that case, names.
 

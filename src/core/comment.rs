@@ -221,7 +221,11 @@ fn item(finding: &Finding, standing: &Standing, page: &Page) -> String {
             report(page, &finding.rule)
         ));
     }
-    format!("- {}\n", lines.join("\\\n  "))
+    format!(
+        "- {}\n{}",
+        lines.join("\\\n  "),
+        elsewhere(finding, page.links)
+    )
 }
 
 /// Whether two sentences say the same words, whatever their case and their
@@ -242,10 +246,14 @@ fn word(level: Level) -> &'static str {
 
 /// What was said to allow a finding, and what letting a block through takes.
 fn allowance(finding: &Finding, standing: &Standing) -> Vec<String> {
-    let trailer = format!("{TRAILER} {} <reason>", finding.rule);
+    let trailers: Vec<String> = finding
+        .rules()
+        .iter()
+        .map(|rule| format!("a {} trailer", code(&format!("{TRAILER} {rule} <reason>"))))
+        .collect();
     let ask = format!(
-        "To let it through, write why in a {} trailer on a commit of this pull request and ask a reviewer with write access to approve its newest commit.",
-        code(&trailer)
+        "To let it through, write why in {} on a commit of this pull request and ask a reviewer with write access to approve its newest commit.",
+        listed(&trailers)
     );
     match standing {
         Standing::Open if finding.level == Level::Block => vec![ask],
@@ -387,6 +395,27 @@ fn place(finding: &Finding, links: Option<&str>) -> String {
         None => String::new(),
     };
     format!("[{}]({base}/{}{fragment})", code(&shown), encoded(path))
+}
+
+/// The other places of the act a finding tells, folded under their count so a
+/// sweep through a hundred files leaves the comment readable.
+/// It is a block of its own with blank lines round the list, which is how a
+/// forge reads the links inside it as links.
+fn elsewhere(finding: &Finding, links: Option<&str>) -> String {
+    let mut places: Vec<String> = finding.told().iter().map(|one| place(one, links)).collect();
+    places.dedup();
+    let others = match places.as_slice() {
+        [] | [_] => return String::new(),
+        [_, others @ ..] => others,
+    };
+    format!(
+        "\n  <details><summary>and {} more</summary>\n\n{}\n  </details>\n",
+        counted(others.len(), "place"),
+        others
+            .iter()
+            .map(|place| format!("  - {place}\n"))
+            .collect::<String>()
+    )
 }
 
 /// A path as a URL writes it: every byte but the unreserved ones and `/`

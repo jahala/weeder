@@ -302,5 +302,6 @@ fn finding(added: &Added) -> Detection {
             next: format!("wire `{name}` into the path that needs it, or take it and its tests out; if it is staged for a later change on purpose, say so in a `Weeder-allow: S4` trailer."),
         },
         fix: None,
+        tally: None,
     }
 }

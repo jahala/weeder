@@ -493,6 +493,7 @@ fn subject_finding(path: &str, line: u32, double: &Double, about: &About) -> Det
             next: "let the test reach the real unit, and double only what the unit calls.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -514,5 +515,6 @@ fn finding(path: &str, line: u32, double: &Double, covered: &str) -> Detection {
             next: "let the test reach the real unit, or point the case at what the double is standing in for.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

@@ -51,7 +51,7 @@ use crate::core::prose::{counted, quoted};
 use std::collections::BTreeSet;
 
 use crate::core::change::{Change, Side};
-use crate::core::finding::{Detection, Level, Message, Region, Stamp};
+use crate::core::finding::{Detection, Level, Message, Region, Stamp, Tally};
 use crate::core::read::TestUnit;
 use crate::core::rules::check::Judgement;
 use crate::core::suite::cases;
@@ -152,6 +152,10 @@ struct Gone<'a> {
     moved: Followed,
     /// The cases that left and that nothing followed by name or body.
     stranded: Vec<Case>,
+    /// Whether some of those were answered for after all, by the function they
+    /// called or by leaving with what they checked, so that the stranded are
+    /// no longer the cases that are gone.
+    answered: bool,
     /// The cases that left with what they checked, and the names of it.
     retired: Followed,
     /// How many cases each declaration of the file ran as before the change.
@@ -180,6 +184,7 @@ impl Gone<'_> {
             let calls = moved::exercised(&change.before, &case.unit, rehomed);
             let owed = moved::weight(&change.before, &case.unit, &weights);
             if let Some(paid) = ledger.pay_whole(self.path, &calls, owed) {
+                self.answered = true;
                 self.remaining -= 1;
                 self.moved.count += 1;
                 self.moved.into.extend(paid.from);
@@ -206,6 +211,7 @@ impl Gone<'_> {
                 .iter()
                 .find(|(line, _)| *line == case.unit.start_line)
                 .map_or(1, |(_, times)| *times);
+            self.answered = true;
             self.remaining = self.remaining.saturating_sub(ran);
             self.retired.count = self.retired.count.saturating_add(ran);
             self.retired.into.extend(names);
@@ -246,8 +252,20 @@ impl Gone<'_> {
         if self.opened {
             found.stamp = Stamp::Override(Level::Warn);
             found.message = uncounted(self.before, self.after, self.remaining, &self.moved);
+        } else {
+            found.tally = self.tally();
         }
         found
+    }
+
+    /// The cases that are gone, by name, where each has one to go by.
+    fn tally(&self) -> Option<Tally> {
+        let tests: BTreeSet<String> = self.stranded.iter().map(|case| case.name.clone()).collect();
+        let named = !tests.is_empty() && !tests.contains("");
+        (named && !self.answered).then(|| Tally {
+            opening: format!("{} disappeared from", quoted(&tests)),
+            of: tests,
+        })
     }
 }
 
@@ -347,6 +365,7 @@ fn deletion<'a>(
             remaining,
             moved,
             stranded,
+            answered: false,
             retired: Followed {
                 count: 0,
                 into: BTreeSet::new(),
@@ -544,6 +563,7 @@ fn uncounted_file_gone(path: &str) -> Detection {
             next: "restore the file, move its tests where they still run, or write why it went in a `Weeder-allow: T1` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -572,6 +592,7 @@ fn file_gone(path: &str, cases: usize, moved: &Followed) -> Detection {
         region: None,
         message,
         fix: None,
+        tally: None,
     }
 }
 
@@ -609,5 +630,6 @@ fn cases_gone(
             next: "put the cases back, or say which behaviour stopped being worth a test in a `Weeder-allow: T1` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

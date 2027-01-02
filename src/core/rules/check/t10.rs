@@ -173,5 +173,6 @@ fn finding(added: &Added, echoed: &[String], line: u32) -> Detection {
             next: "check something the code computes from the value, or say at the pull request why the value itself is the contract.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

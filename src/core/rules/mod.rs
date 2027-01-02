@@ -61,12 +61,14 @@ pub fn configured_level(rule: &Rule, config: &Config) -> Option<Level> {
     level_for(rule, config.rules.get(rule.id).copied())
 }
 
-/// The level a setting gives a rule, or `None` where it turns the rule off.
+/// The level a setting gives a rule, or `None` where it turns the rule off, or
+/// says nothing of a rule that runs only where it is asked for.
 fn level_for(rule: &Rule, written: Option<RuleSetting>) -> Option<Level> {
     match written {
         Some(RuleSetting::Off) => None,
         Some(RuleSetting::Warn) => Some(Level::Warn),
         Some(RuleSetting::Block) => Some(Level::Block),
+        None if rule.only_if_asked() => None,
         Some(RuleSetting::On) | None => Some(rule.default_level),
     }
 }

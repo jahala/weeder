@@ -828,5 +828,6 @@ fn finding(path: &str, line: u32, shape: &Shape) -> Detection {
         }),
         message: shape.message.clone(),
         fix: None,
+        tally: None,
     }
 }

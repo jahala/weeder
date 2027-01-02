@@ -184,5 +184,6 @@ fn finding(file: &TreeFile, tested: bool) -> Detection {
             next: "import it where it is needed, delete it, or name it under `[entrypoints] loaded` where something outside the repository loads it.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

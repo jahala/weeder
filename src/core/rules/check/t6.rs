@@ -124,5 +124,6 @@ fn finding(path: &str, line: u32, message: Message) -> Detection {
         }),
         message,
         fix: None,
+        tally: None,
     }
 }

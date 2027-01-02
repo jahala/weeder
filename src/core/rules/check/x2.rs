@@ -70,5 +70,6 @@ fn finding(path: &str, radius: &str) -> Detection {
             next: "revert the file, widen the scope on purpose so the change is the one that was asked for, or say why it was touched in a `Weeder-allow: X2` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

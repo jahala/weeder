@@ -41,6 +41,7 @@ fn workflow(change: &Change, config: &Config) -> Option<Detection> {
         region: None,
         message: message(promoted),
         fix: None,
+        tally: None,
     })
 }
 

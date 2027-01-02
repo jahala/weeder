@@ -208,6 +208,19 @@ pub struct ResultProperties {
 #[serde(rename_all = "camelCase")]
 pub struct Location {
     pub physical_location: PhysicalLocation,
+    /// What was found here, where the result tells an act and the words for
+    /// this place are its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<Text>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub properties: Option<LocationProperties>,
+}
+
+/// The rule that found a place, written only where it is not the rule the
+/// result goes by: one act two rules saw is told once, by the first of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocationProperties {
+    pub rule: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -262,12 +275,16 @@ pub struct SarifSuppression {
 
 /// Findings and what the face knows, as one SARIF run.
 ///
+/// A finding that tells an act done in many places is one result with a
+/// location for each, which is what SARIF keeps the list for: a problem put
+/// right only by a change at every one of them.
+///
 /// The tool component declares the rules the results name and no others, in
 /// catalogue order, and after them the repository's own shapes. SARIF asks no
 /// more of it, and every run an agent makes arrives through a pipe as this log: the whole catalogue is several hundred
 /// lines read for a run that found nothing. `weeder rules` prints all of it.
 pub fn render(findings: &[Finding], context: &Context) -> Log {
-    let named = |id: &str| findings.iter().any(|finding| finding.rule == id);
+    let named = |id: &str| findings.iter().any(|finding| finding.rules().contains(&id));
     let rules: Vec<ReportingDescriptor> = context
         .catalogue
         .iter()
@@ -420,25 +437,31 @@ pub(crate) fn help_uri(docs_base: &str, id: &str) -> String {
 }
 
 fn result(finding: &Finding, rules: &[ReportingDescriptor]) -> SarifResult {
-    let region = region(finding).map(|region| sarif_region(region.start_line, region.end_line));
+    let told = finding.told();
+    let alike = told
+        .iter()
+        .all(|one| one.message.what == told[0].message.what);
     SarifResult {
         rule_id: finding.rule.clone(),
         rule_index: rules.iter().position(|rule| rule.id == finding.rule),
         level: sarif_level(finding.level),
         message: Text::new(message(finding)),
-        locations: vec![Location {
-            physical_location: PhysicalLocation {
-                artifact_location: ArtifactLocation {
-                    uri: finding.path.clone(),
+        locations: told
+            .iter()
+            .map(|one| Location {
+                physical_location: PhysicalLocation {
+                    artifact_location: ArtifactLocation {
+                        uri: one.path.clone(),
+                    },
+                    region: sarif_region(one),
                 },
-                region: region.clone(),
-            },
-        }],
-        fixes: finding
-            .fix
-            .as_ref()
-            .zip(region)
-            .map(|(fix, region)| vec![sarif_fix(fix, &finding.path, region)]),
+                message: (!alike).then(|| Text::new(one.message.what.trim())),
+                properties: (one.rule != finding.rule).then(|| LocationProperties {
+                    rule: one.rule.clone(),
+                }),
+            })
+            .collect(),
+        fixes: sarif_fix(told).map(|fix| vec![fix]),
         suppressions: finding.suppressed.as_ref().map(|suppression| {
             vec![SarifSuppression {
                 kind: "inSource".to_string(),
@@ -451,30 +474,47 @@ fn result(finding: &Finding, rules: &[ReportingDescriptor]) -> SarifResult {
     }
 }
 
-fn sarif_fix(fix: &crate::core::finding::Fix, path: &str, deleted_region: SarifRegion) -> SarifFix {
-    SarifFix {
-        description: Text::new(&fix.description),
-        artifact_changes: vec![ArtifactChange {
-            artifact_location: ArtifactLocation {
-                uri: path.to_string(),
-            },
-            replacements: vec![Replacement {
-                deleted_region,
-                inserted_content: fix.replacement.as_ref().map(Text::new),
-            }],
-        }],
+/// The one fix for everything a finding tells, because SARIF reads the entries
+/// of `fixes` as alternatives to one another: a change for each file, with an
+/// edit at each place in it. Two rules that name one place name one edit.
+fn sarif_fix(told: &[Finding]) -> Option<SarifFix> {
+    let fixed = |one: &Finding| one.fix.clone().zip(sarif_region(one));
+    let (fix, _) = told.iter().find_map(fixed)?;
+    let mut artifact_changes: Vec<ArtifactChange> = Vec::new();
+    for one in told {
+        let Some((fix, deleted_region)) = fixed(one) else {
+            continue;
+        };
+        let edit = Replacement {
+            deleted_region,
+            inserted_content: fix.replacement.as_ref().map(Text::new),
+        };
+        // The places of an act stand in order of their files.
+        match artifact_changes.last_mut() {
+            Some(change) if change.artifact_location.uri == one.path => {
+                if !change.replacements.contains(&edit) {
+                    change.replacements.push(edit);
+                }
+            }
+            _ => artifact_changes.push(ArtifactChange {
+                artifact_location: ArtifactLocation {
+                    uri: one.path.clone(),
+                },
+                replacements: vec![edit],
+            }),
+        }
     }
+    Some(SarifFix {
+        description: Text::new(fix.description),
+        artifact_changes,
+    })
 }
 
-fn sarif_region(start_line: u32, end_line: u32) -> SarifRegion {
-    SarifRegion {
-        start_line,
-        end_line: if end_line > start_line {
-            Some(end_line)
-        } else {
-            None
-        },
-    }
+fn sarif_region(finding: &Finding) -> Option<SarifRegion> {
+    region(finding).map(|region| SarifRegion {
+        start_line: region.start_line,
+        end_line: (region.end_line > region.start_line).then_some(region.end_line),
+    })
 }
 
 /// SARIF counts lines from one, so a finding whose region starts at line zero
