@@ -93,6 +93,7 @@ fn one_case(path: &str, case: &TestUnit) -> Detection {
             next: "make the case fail on the base, by asserting the behaviour the change adds, and run bite again.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -109,5 +110,6 @@ fn whole_file(path: &str) -> Detection {
             next: "make the tests this commit carries fail on the base, then run bite again.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

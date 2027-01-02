@@ -204,6 +204,7 @@ fn finding(path: &str, line: u32, complaint: &Complaint) -> Detection {
             next: complaint.next.clone(),
         },
         fix: None,
+        tally: None,
     }
 }
 

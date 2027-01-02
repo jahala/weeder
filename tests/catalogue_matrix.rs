@@ -102,7 +102,12 @@ fn catalogue() -> Vec<Rule> {
         .map(|row| Rule {
             id: string(&row["id"]),
             face: string(&row["face"]),
-            level: string(&row["level"]),
+            // A rule that runs only where a repository asks for it is walked
+            // as one that did, at the level it is asked for at.
+            level: match string(&row["level"]).as_str() {
+                "off" => "warn".to_string(),
+                level => level.to_string(),
+            },
         })
         .filter(walkable)
         .collect();

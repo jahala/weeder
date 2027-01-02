@@ -839,7 +839,7 @@ fn t1_and_t2_count_a_row_an_inner_table_lost_once_for_every_row_of_the_outer_one
         assert_eq!(t1[0].level, "error", "{name}: T1 blocks");
         assert!(
             t1[0].message.contains(&format!(
-                "{gone} test cases disappeared from this file: it declared {before} and now declares {}.",
+                "{gone} test cases disappeared from this file: it declared {before} and now declares {}; ",
                 before - gone
             )),
             "{name}: the tables are counted row by row, each inner row once per outer row: {}",

@@ -61,7 +61,8 @@ weeder asks the same question from the other side. It judges the change a worker
 produced, reads each file as the language it is written in, and reports M1 when a
 test in the diff mocks a module whose production file is in that same diff, no
 path list to hand over, because the diff already says which production files the
-work touched. The invocation is one line:
+work touched. M1 is off until it is asked for, so the repository's `weeder.toml`
+says `M1 = "block"` under `[rules]`, and the invocation is one line:
 
 ```bash
 weeder check --base <the commit the node started from> --strict --format sarif
@@ -72,10 +73,8 @@ must not stamp. `--strict` is the part that matters to a verifier: a worker can
 write itself a suppression, and under `--strict` weeder reports it at the level its
 rule carries and refuses to judge one it cannot read.
 
-M1 is in the catalogue today, `weeder rules --format json` lists it, and its
-detector lands in the rules-tests loop. So this half is a proposal about a rule
-that is named and not yet built. What a verifier wired to weeder would get today is
-the rest of the same family: a deleted test, a skip or focus marker, a stub in
+`weeder rules --format json` lists M1 with every other rule. A verifier wired to
+weeder gets the rest of the same family with no law written at all: a deleted test, a skip or focus marker, a stub in
 production code, a secret, a guardrail edit, a committed conflict marker. Those
 already refuse evidence a worker weakened to make a check go green, which is the
 judgement `mock.ts` exists to make.

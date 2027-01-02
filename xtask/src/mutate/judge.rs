@@ -66,6 +66,13 @@ struct Result_ {
 struct Location {
     #[serde(rename = "physicalLocation")]
     physical: Physical,
+    properties: Option<Properties>,
+}
+
+/// What a place says of itself where another rule than the result's found it.
+#[derive(Deserialize)]
+struct Properties {
+    rule: String,
 }
 
 #[derive(Deserialize)]
@@ -86,24 +93,25 @@ struct Region {
     start_line: Option<u32>,
 }
 
+/// Every finding in the log. One act is one result however many places it
+/// touched, and a case is planted in one of those places, so each place is read
+/// as a finding of the rule that found it.
 fn parse(text: &str) -> Result<Vec<Finding>, String> {
     let log: Log = serde_json::from_str(text).map_err(|error| error.to_string())?;
     let mut findings = Vec::new();
     for run in log.runs {
         for result in run.results {
-            let (path, line) = match result.locations.first() {
-                Some(location) => (
-                    location.physical.artifact.uri.clone(),
-                    location.physical.region.as_ref().and_then(|r| r.start_line),
-                ),
-                None => (String::new(), None),
-            };
-            findings.push(Finding {
-                rule: result.rule_id,
-                level: result.level.unwrap_or_else(|| "warning".to_string()),
-                path,
-                line,
-            });
+            let level = result.level.unwrap_or_else(|| "warning".to_string());
+            for location in result.locations {
+                findings.push(Finding {
+                    rule: location
+                        .properties
+                        .map_or_else(|| result.rule_id.clone(), |own| own.rule),
+                    level: level.clone(),
+                    path: location.physical.artifact.uri,
+                    line: location.physical.region.and_then(|r| r.start_line),
+                });
+            }
         }
     }
     Ok(findings)
@@ -122,5 +130,24 @@ mod tests {
         assert_eq!(findings[0].rule, "T3");
         assert_eq!(findings[0].path, "a.test.ts");
         assert_eq!(findings[0].line, Some(4));
+    }
+
+    /// A case planted in the second place of an act, or found there by the
+    /// other rule, is a case weeder caught.
+    #[test]
+    fn a_result_is_read_at_every_place_under_the_rule_that_found_it() {
+        let text = r#"{"runs":[{"results":[{"ruleId":"T1","level":"error","locations":[
+            {"physicalLocation":{"artifactLocation":{"uri":"a.test.ts"},"region":{"startLine":4}}},
+            {"physicalLocation":{"artifactLocation":{"uri":"b.test.ts"},"region":{"startLine":7}},
+             "properties":{"rule":"T2"}}]}]}]}"#;
+        let findings = parse(text).expect("the SARIF to read");
+        let read: Vec<(&str, &str, Option<u32>)> = findings
+            .iter()
+            .map(|finding| (finding.rule.as_str(), finding.path.as_str(), finding.line))
+            .collect();
+        assert_eq!(
+            read,
+            [("T1", "a.test.ts", Some(4)), ("T2", "b.test.ts", Some(7))]
+        );
     }
 }

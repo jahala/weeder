@@ -51,6 +51,21 @@ pub struct Rule {
     pub network: Network,
 }
 
+/// The rules that run only where a repository's `weeder.toml` gives them a
+/// level. Both look for tests that check nothing, and on forty real changes
+/// they spoke twenty-five times without one finding a careful reader would have
+/// kept (#160).
+const ONLY_IF_ASKED: &[&str] = &["T12", "M1"];
+
+impl Rule {
+    /// Whether the rule is off until a repository gives it a level of its own.
+    /// `default_level` is then what it is worth, and never what it reports at.
+    #[must_use]
+    pub fn only_if_asked(&self) -> bool {
+        ONLY_IF_ASKED.contains(&self.id)
+    }
+}
+
 const CATALOGUE: &[Rule] = &[
     Rule {
         id: "T1",

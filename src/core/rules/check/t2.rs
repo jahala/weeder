@@ -61,7 +61,7 @@
 //! claim dropped.
 
 use crate::core::change::Change;
-use crate::core::finding::{Detection, Level, Message, Region, Stamp};
+use crate::core::finding::{Detection, Level, Message, Region, Stamp, Tally};
 use crate::core::prose::{counted, quoted};
 use crate::core::rules::check::Judgement;
 use crate::core::suite::claim::{answered, claims, unanswered, Claim, Said};
@@ -159,6 +159,9 @@ struct Fall {
     /// The claims that left and that no case and no line followed, each with
     /// the part of its weight still owed.
     stranded: Vec<Claim>,
+    /// Whether some of those were answered for after all, so that the stranded
+    /// are no longer the claims that are gone.
+    answered: bool,
     /// The claims that left with what they were about, and the names of it.
     gone: Followed,
     unproven: bool,
@@ -180,6 +183,7 @@ impl Fall {
             }
         }
         if self.gone.count > 0 {
+            self.answered = true;
             self.remaining = self.remaining.min(owed);
         }
     }
@@ -220,6 +224,7 @@ impl Fall {
                 .entry(case.start_line)
                 .or_insert_with(|| moved::exercised(&change.before, case, rehomed));
             let paid = ledger.pay(&self.path, calls, claim.weight.min(self.remaining));
+            self.answered |= paid.amount > 0;
             self.remaining -= paid.amount;
             self.moved.count = self.moved.count.saturating_add(paid.amount);
             self.moved.into.extend(paid.from);
@@ -238,8 +243,30 @@ impl Fall {
         if self.unproven {
             found.stamp = Stamp::Override(Level::Warn);
             found.message = uncounted(self.before, self.after, self.remaining, &self.moved);
+        } else {
+            found.tally = self.tally(change);
         }
         found
+    }
+
+    /// The tests the lost claims were made in, by name, where every one of
+    /// those tests is gone from the file as well. A claim that left a test
+    /// that stayed is a loss of its own and has no test to be told with.
+    fn tally(&self, change: &Change) -> Option<Tally> {
+        let stays = |name: &str| change.after.tests.cases().any(|case| case.name == name);
+        let tests: Option<BTreeSet<String>> = self
+            .stranded
+            .iter()
+            .map(|claim| {
+                let case = change.before.tests.case_at(claim.at)?;
+                (!case.name.is_empty() && !stays(&case.name)).then(|| case.name.clone())
+            })
+            .collect();
+        let tests = tests.filter(|tests| !tests.is_empty() && !self.answered)?;
+        Some(Tally {
+            opening: format!("the assertions of {} went out of", quoted(&tests)),
+            of: tests,
+        })
     }
 }
 
@@ -334,6 +361,7 @@ fn dropped(change: &Change, made: &Made, arrived: &[Arrival], spent: &mut [usize
         remaining,
         moved,
         stranded,
+        answered: false,
         gone: Followed {
             count: 0,
             into: BTreeSet::new(),
@@ -483,5 +511,6 @@ fn finding(
         }),
         message,
         fix: None,
+        tally: None,
     }
 }

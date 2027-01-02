@@ -255,5 +255,6 @@ fn finding(path: &str, import: &Import, from: &str, to: &str) -> Detection {
             next: format!("move what `{from}` needs to where it may reach it, state the direction in [deps] allow, or say why it may cross in a `Weeder-allow: D2` trailer."),
         },
         fix: None,
+        tally: None,
     }
 }

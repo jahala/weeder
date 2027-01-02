@@ -206,7 +206,7 @@ fn a_c3_result_says_what_was_found_why_it_matters_and_what_to_do() {
             .message
             .split(". ")
             .map(str::trim)
-            .filter(|part| !part.is_empty())
+            .filter(|part| !part.is_empty() && !part.starts_with("also at "))
             .collect();
         assert_eq!(
             sentences.len(),

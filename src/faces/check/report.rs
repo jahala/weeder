@@ -1,5 +1,6 @@
 //! The verdict, written in the format the caller asked for.
 
+use crate::core::act;
 use crate::core::comment::{self, Page};
 use crate::core::finding::Finding;
 use crate::core::review::Approval;
@@ -18,6 +19,7 @@ pub(super) fn write(
     approval: Option<&Approval>,
     shapes: &[Shape],
 ) -> String {
+    let findings = &act::told_once(findings.to_vec());
     match &request.format {
         Output::Table => table::render(findings),
         Output::Sarif => {

@@ -25,6 +25,8 @@ fn finding(rule: &str, level: Level, path: &str, region: Option<Region>) -> Find
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }
 

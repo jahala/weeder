@@ -159,6 +159,7 @@ fn file_finding(change: &Change, from: &str, to: &str) -> Detection {
             next: "rename it back inside the convention, move its cases into a file the runner collects, or write why it leaves in a `Weeder-allow: T7` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -179,5 +180,6 @@ fn case_finding(path: &str, from: &str, renamed: &Definition) -> Detection {
             next: "give it back a name the runner collects, call it from a case that has one, or write why it stopped running in a `Weeder-allow: T7` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

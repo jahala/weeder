@@ -55,5 +55,6 @@ fn finding(hidden: &Hidden) -> Detection {
             next: "collect the test again, delete it, or write why it is left out in a `Weeder-allow: T8` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

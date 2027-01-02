@@ -365,5 +365,6 @@ fn finding(path: &str, line: u32, leftover: &Leftover) -> Detection {
             next: leftover.next.to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

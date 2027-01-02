@@ -154,7 +154,7 @@ impl Config {
     /// override turns it on somewhere. A rule off everywhere is not run.
     #[must_use]
     pub fn on_anywhere(&self, rule: &Rule) -> bool {
-        self.rules.get(rule.id) != Some(&RuleSetting::Off)
+        self.setting(rule) != RuleSetting::Off
             || self.overrides.iter().any(|written| {
                 written
                     .rules
@@ -515,8 +515,12 @@ fn parse_rule_setting(rule: &str, value: &str) -> Result<RuleSetting, ConfigErro
 }
 
 /// What the catalogue's default level means as a config setting: scan rules are
-/// on or off, the rules that judge a change carry a level.
+/// on or off, the rules that judge a change carry a level, and a rule that runs
+/// only where it is asked for is off.
 fn default_setting(rule: &Rule) -> RuleSetting {
+    if rule.only_if_asked() {
+        return RuleSetting::Off;
+    }
     match rule.face {
         Face::Scan => RuleSetting::On,
         Face::Check | Face::Bite => match rule.default_level {

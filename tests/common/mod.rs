@@ -692,14 +692,22 @@ impl Run {
         })
     }
 
-    /// Every result in the log, in the order weeder reported them.
+    /// Every finding in the log, by file, line and rule. A result that tells
+    /// one act is read back as what it is made of, a finding for each place and
+    /// the rule that found it, so a test of one rule asks after that rule
+    /// whoever told the act. `tests/one_act.rs` holds the telling and
+    /// `tests/sarif_order.rs` the order of the log itself.
     pub fn findings(&self) -> Vec<Finding> {
         let log = self.log();
         let results = log["runs"][0]["results"]
             .as_array()
             .expect("a run carries a results array")
             .clone();
-        results.iter().map(Finding::read).collect()
+        let mut findings: Vec<Finding> = results.iter().flat_map(Finding::read).collect();
+        findings.sort_by(|left, right| {
+            (&left.path, left.line, &left.rule).cmp(&(&right.path, right.line, &right.rule))
+        });
+        findings
     }
 
     /// The paths the run reported a finding on, sorted and without repeats.
@@ -740,17 +748,39 @@ pub struct Finding {
 }
 
 impl Finding {
-    fn read(result: &serde_json::Value) -> Finding {
-        let location = &result["locations"][0]["physicalLocation"];
-        Finding {
-            rule: string(&result["ruleId"]),
-            level: string(&result["level"]),
-            path: string(&location["artifactLocation"]["uri"]),
-            line: location["region"]["startLine"].as_u64(),
-            message: string(&result["message"]["text"]),
-            suppressed: result["suppressions"].is_array(),
-        }
+    fn read(result: &serde_json::Value) -> Vec<Finding> {
+        let locations = result["locations"]
+            .as_array()
+            .expect("a result carries its locations");
+        locations
+            .iter()
+            .map(|location| {
+                let place = &location["physicalLocation"];
+                let rule = match &location["properties"]["rule"] {
+                    serde_json::Value::Null => &result["ruleId"],
+                    other => other,
+                };
+                Finding {
+                    rule: string(rule),
+                    level: string(&result["level"]),
+                    path: string(&place["artifactLocation"]["uri"]),
+                    line: place["region"]["startLine"].as_u64(),
+                    message: string(&result["message"]["text"]),
+                    suppressed: result["suppressions"].is_array(),
+                }
+            })
+            .collect()
     }
+}
+
+/// The change judged by a repository that asked for a rule weeder leaves off. The
+/// law sits outside the repository, so that it is no part of the change.
+pub fn asked_for(rule: &str, repo: &Repo) -> Run {
+    let desk = TempDir::new().expect("the law needs somewhere to sit");
+    let law = desk.path().join("weeder.toml");
+    std::fs::write(&law, format!("[rules]\n{rule} = \"warn\"\n"))
+        .expect("the law should be writable");
+    repo.weeder(&["check", "--config", &law.display().to_string()])
 }
 
 /// A repository built from a fixture: `before/` as HEAD, `after/` as the tree.

@@ -48,5 +48,7 @@ pub fn notice(base: &str, error: &str) -> Finding {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }

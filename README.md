@@ -143,8 +143,8 @@ author's reason and a reviewer's approval. `docs/rules.md` says the rest.
 | 3 | weeder could not run, and the message says why |
 
 Exit 3 is a refusal, not a pass: weeder judged nothing, so nothing was cleared. Only the
-unambiguous rules block by default. The rest warn, and warnings are for the human at the
-pull request rather than for the agent.
+unambiguous rules block by default. T12 and M1 are off until `weeder.toml` asks for them. The
+rest warn, and warnings are for the human at the pull request rather than for the agent.
 
 ## In CI
 
@@ -181,9 +181,9 @@ explains why that gate needs no base argument.
 
 ## Reading the output
 
-The SARIF weeder writes is plain SARIF 2.1.0: one run per invocation, one result per finding,
-rules declared in the tool component, suppressions carried as SARIF suppressions rather than
-dropped. `docs/sarif.md` names every convention and the test that pins it, and
+The SARIF weeder writes is plain SARIF 2.1.0: one run per invocation, one result per finding
+with every place it was found, rules declared in the tool component, suppressions carried as
+SARIF suppressions rather than dropped. `docs/sarif.md` names every convention and the test that pins it, and
 `schemas/sarif-schema-2.1.0.json` is the official schema the tests validate against.
 
 ## For agents

@@ -219,9 +219,11 @@ fn walk(
     Ok(measurement)
 }
 
-/// The findings in a SARIF log, read the way any other consumer reads them. A
-/// log weeder wrote that cannot be read back is reported against the commit rather
-/// than swallowed.
+/// The findings in a SARIF log, read the way any other consumer reads them. One
+/// act is one result however many places it touched, and a judgement is about a
+/// place, so each place is read as a finding of the rule that found it, in the
+/// words that are true there. A log weeder wrote that cannot be read back is
+/// reported against the commit rather than swallowed.
 pub(crate) fn results(log: &str) -> Result<Vec<Finding>, String> {
     let log: Value = serde_json::from_str(log)
         .map_err(|error| format!("weeder wrote a log that is not json: {error}"))?;
@@ -229,32 +231,34 @@ pub(crate) fn results(log: &str) -> Result<Vec<Finding>, String> {
         .pointer("/runs/0/results")
         .and_then(Value::as_array)
         .ok_or_else(|| "weeder wrote a log with no results array".to_string())?;
-    results
-        .iter()
-        .map(|result| {
-            let location = result.pointer("/locations/0/physicalLocation");
-            Ok(Finding {
-                rule: string(result.get("ruleId"))
-                    .ok_or_else(|| "a result names no rule".to_string())?,
-                level: string(result.get("level"))
-                    .ok_or_else(|| "a result carries no level".to_string())?,
-                path: location
-                    .and_then(|location| location.pointer("/artifactLocation/uri"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
+    let mut findings = Vec::new();
+    for result in results {
+        let rule =
+            string(result.get("ruleId")).ok_or_else(|| "a result names no rule".to_string())?;
+        let level =
+            string(result.get("level")).ok_or_else(|| "a result carries no level".to_string())?;
+        let message = string(result.pointer("/message/text"))
+            .ok_or_else(|| "a result carries no message".to_string())?;
+        let locations = result
+            .get("locations")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "a result names no place".to_string())?;
+        for location in locations {
+            findings.push(Finding {
+                rule: string(location.pointer("/properties/rule")).unwrap_or_else(|| rule.clone()),
+                level: level.clone(),
+                path: string(location.pointer("/physicalLocation/artifactLocation/uri"))
+                    .ok_or_else(|| "a place names no file".to_string())?,
                 line: location
-                    .and_then(|location| location.pointer("/region/startLine"))
+                    .pointer("/physicalLocation/region/startLine")
                     .and_then(Value::as_u64)
                     .unwrap_or_default(),
-                message: result
-                    .pointer("/message/text")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-            })
-        })
-        .collect()
+                message: string(location.pointer("/message/text"))
+                    .unwrap_or_else(|| message.clone()),
+            });
+        }
+    }
+    Ok(findings)
 }
 
 fn string(value: Option<&Value>) -> Option<String> {

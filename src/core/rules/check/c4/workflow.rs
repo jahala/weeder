@@ -363,6 +363,7 @@ fn unable_to_fail(path: &str, line: u32, what: &str, spelled: &str) -> Detection
             next: "take the loosening back out and fix what fails, or write why the check may fail in a `Weeder-allow: C4` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }
 
@@ -427,6 +428,7 @@ pub(super) fn still_run_nowhere(
                 next: "put the step back or move it to another workflow, or write why it is gone in a `Weeder-allow: C4` trailer.".to_string(),
             },
             fix: None,
+            tally: None,
         })
         .collect()
 }

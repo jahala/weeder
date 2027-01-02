@@ -721,6 +721,7 @@ fn finding(path: &str, found: &Found, tree: &Hierarchy) -> Detection {
             next,
         },
         fix: None,
+        tally: None,
     }
 }
 

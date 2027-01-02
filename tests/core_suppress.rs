@@ -81,6 +81,8 @@ fn matching_suppression_turns_finding_into_note_with_reason_and_original_level()
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }];
 
     let applied = apply_suppressions(findings, &suppressions);

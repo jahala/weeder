@@ -93,5 +93,6 @@ fn finding(added: &Added, line: u32, literal: &str) -> Detection {
             next: "check what the code makes of the input, the whole answer or a value it computes, rather than the string it was handed.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

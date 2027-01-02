@@ -95,5 +95,6 @@ fn finding(path: &str, line: u32, character: char) -> Detection {
             next,
         },
         fix: None,
+        tally: None,
     }
 }

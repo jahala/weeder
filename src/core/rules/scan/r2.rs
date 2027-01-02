@@ -86,5 +86,6 @@ fn finding(file: &TreeFile, definition: &Definition) -> Detection {
             next: format!("call `{name}`, stop exporting it, or delete it."),
         },
         fix: None,
+        tally: None,
     }
 }

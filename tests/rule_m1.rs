@@ -19,7 +19,7 @@
 
 mod common;
 
-use common::{fixture, fixture_file, Finding, Repo};
+use common::{asked_for, fixture, fixture_file, Finding, Repo};
 
 /// A language, the test file its double is set up in, the production file the
 /// change edits, what a finding has to call the double, and the line each
@@ -84,7 +84,7 @@ fn m1_warns_when_the_double_stands_in_for_a_file_the_change_edits() {
             "{name}: the fire fixture has to double the unit the change edits"
         );
 
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         let findings = reported(&run.findings());
         assert_eq!(
             findings.len(),
@@ -131,7 +131,7 @@ fn m1_stays_silent_when_the_double_stands_in_for_something_outside_the_change() 
             "{name}: and the double it sets up stands in for something else entirely"
         );
 
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),
@@ -215,7 +215,7 @@ fn m1_warns_when_an_added_case_doubles_what_the_test_is_about_outside_the_change
             "{name}: the change touches the test alone, and the unit stays as it was: {changed:?}"
         );
 
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         let findings = reported(&run.findings());
         assert_eq!(
             findings.len(),
@@ -260,7 +260,7 @@ fn m1_stays_silent_when_the_added_case_doubles_a_collaborator_the_test_is_not_ab
             "{name}: the neighbour doubles something the test is not about"
         );
         let repo = fixture("M1", name, "silent-subject");
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),
@@ -281,7 +281,7 @@ fn m1_judges_a_double_of_the_subject_only_where_the_change_sets_it_up() {
         let text =
             std::fs::read_to_string(repo.root().join(subject.test)).expect("the test file reads");
         repo.write(subject.test, &format!("{text}\n"));
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),
@@ -322,7 +322,7 @@ fn m1_reads_a_case_named_for_a_double_as_a_name_and_not_a_double() {
         let text =
             std::fs::read_to_string(repo.root().join(subject.test)).expect("the test file reads");
         repo.write(subject.test, &format!("{text}{case}"));
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             reported(&run.findings()),
             Vec::new(),
@@ -377,7 +377,7 @@ fn m1_reads_no_double_in_the_production_half_of_a_file_that_carries_its_tests() 
         repo.commit("the code before the change");
         repo.write("src/vocab.rs", &vocab("n + 1"));
         repo.write("src/plan.rs", &file(shipped, tested));
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             !reported(&run.findings()).is_empty(),
             fires,
@@ -410,7 +410,7 @@ fn m1_reads_the_type_a_double_says_it_is_before_the_name_it_wears() {
             test,
             &format!("function fakeRunner(\n  output: string,\n): {stated} {{\n  return {{ run: () => output }};\n}}\n\nit(\"reads the status\", () => {{\n  const runner = fakeRunner(output);\n  expect(status(runner)).toBe(\"clean\");\n}});\n"),
         );
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             !reported(&run.findings()).is_empty(),
             fires,
@@ -438,7 +438,7 @@ fn m1_reads_a_string_past_the_call_as_no_module_the_double_was_handed() {
         "src/status.test.ts",
         "it(\"reads the status\", () => {\n  expect(status(fakeRunner(output))).toBe(\"clean\");\n});\n",
     );
-    let run = repo.weeder(&["check"]);
+    let run = asked_for("M1", &repo);
     assert_eq!(reported(&run.findings()).len(), 1, "{}", run.output());
 }
 
@@ -474,7 +474,7 @@ fn m1_reads_no_double_of_a_name_that_is_only_a_type_alias() {
             "test/exit-record.test.ts",
             "function start(\n  fakeEnv: Record<string, string> = {},\n) {\n  return run(fakeEnv);\n}\n\nit(\"hands the env on\", () => {\n  expect(start({ A: \"1\" }).code).toBe(0);\n});\n",
         );
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             !reported(&run.findings()).is_empty(),
             fires,
@@ -528,7 +528,7 @@ fn m1_reads_a_string_inside_what_a_double_was_handed_as_no_module() {
             "src/codex.test.ts",
             &format!("it(\"answers a prompt\", async () => {{\n  const session = await {call};\n  expect(await ask(session)).toBe(42);\n}});\n"),
         );
-        let run = repo.weeder(&["check"]);
+        let run = asked_for("M1", &repo);
         assert_eq!(
             !reported(&run.findings()).is_empty(),
             fires,

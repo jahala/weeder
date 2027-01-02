@@ -146,5 +146,6 @@ fn finding(path: &str, case: &TestUnit) -> Detection {
             next: "assert what the case is for, or write why a run that checks nothing is the point in a `Weeder-allow: T9` trailer.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

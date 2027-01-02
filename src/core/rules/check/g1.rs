@@ -104,5 +104,6 @@ fn finding(path: &str, start_line: u32, found: char) -> Detection {
             description: "delete the conflict marker line.".to_string(),
             replacement: None,
         }),
+        tally: None,
     }
 }

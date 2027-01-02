@@ -162,9 +162,15 @@ fn planter(rule: &str) -> Option<Planter> {
 }
 
 /// Plant one anti-pattern of this rule in this tree, or say why there is
-/// nowhere to plant it.
+/// nowhere to plant it. A rule that runs only where a repository asks for it is
+/// measured in a repository that asked.
 pub fn inject(rule: &str, lang: Language, tree: &Tree, seed: u64) -> Result<Mutation, NoSite> {
-    planter(rule).map_or(Err(NoSite::Absent), |plant| plant(lang, tree, seed))
+    let plant = planter(rule).ok_or(NoSite::Absent)?;
+    let mut planted = plant(lang, tree, seed)?;
+    if let Some(asked) = catalogue::rule(rule).filter(|rule| rule.only_if_asked()) {
+        planted.config = Some(format!("[rules]\n{} = \"warn\"\n", asked.id));
+    }
+    Ok(planted)
 }
 
 #[cfg(test)]

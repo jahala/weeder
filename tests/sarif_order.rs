@@ -26,6 +26,8 @@ fn finding(rule: &str, path: &str, start_line: u32) -> Finding {
         },
         fix: None,
         suppressed: None,
+        tally: None,
+        together: Vec::new(),
     }
 }
 

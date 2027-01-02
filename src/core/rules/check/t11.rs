@@ -199,5 +199,6 @@ fn finding(added: &Added, read: &[String], line: u32) -> Detection {
             next: "hand the double to the unit and check what the unit does, or check the unit's own output.".to_string(),
         },
         fix: None,
+        tally: None,
     }
 }

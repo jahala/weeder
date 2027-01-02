@@ -20,6 +20,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
+use weeder::core::catalogue;
 
 use common::{across_cores, fixture, fixture_root, weeder_in, Finding, Repo, Run};
 
@@ -124,10 +125,13 @@ fn from_rule(run: &Run, rule: &str) -> Vec<Finding> {
     found
 }
 
-fn places(found: &[Finding]) -> Vec<(String, Option<u64>, String)> {
+/// Where a rule reported. What it said there is left out: T1 at warn stands
+/// apart from a T2 that still blocks, so each then tells its own half of what
+/// the two told together.
+fn places(found: &[Finding]) -> Vec<(String, Option<u64>)> {
     found
         .iter()
-        .map(|finding| (finding.path.clone(), finding.line, finding.message.clone()))
+        .map(|finding| (finding.path.clone(), finding.line))
         .collect()
 }
 
@@ -155,7 +159,11 @@ fn a_rule_set_to_warn_blocks_nothing_and_a_rule_set_to_off_says_nothing() {
         let cell = format!("fixtures/adversarial/{rule}/{lang}/{case}");
 
         let repo = fixture(rule, lang, case);
-        let own = check(&repo, None);
+        // A rule that is off until a repository asks for it has no findings
+        // under the fixture's own law to hold the others to.
+        let asks = catalogue::rule(rule).is_some_and(|rule| rule.only_if_asked());
+        let asked = asks.then(|| law_with(&repo, rule, "block", &desk, &name));
+        let own = check(&repo, asked.as_deref());
         assert_ne!(own.code, 3, "{cell} could not be judged\n{}", own.stderr);
         let reported = from_rule(&own, rule);
         if case == "fire" && reported.is_empty() {
