@@ -120,7 +120,7 @@ pub struct Detection {
     pub region: Option<Region>,
     pub message: Message,
     pub fix: Option<Fix>,
-    /// The tests this detection says are gone, where that is what it says.
+    /// What this detection counts in its file, where its words carry a count.
     pub tally: Option<Tally>,
 }
 

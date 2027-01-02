@@ -282,11 +282,12 @@ fn results_exiting(repo: &Repo, code: i32) -> Vec<serde_json::Value> {
 }
 
 /// A message split back into the sentences it was written from. weeder joins what,
-/// why and next with a space, and each one ends with a full stop.
+/// why and next with a space, and each one ends with a full stop. The further
+/// places of an act come after them, as a list and no sentence of it.
 fn sentences(message: &str) -> Vec<String> {
     message
         .split(". ")
         .map(|part| part.trim().to_string())
-        .filter(|part| !part.is_empty())
+        .filter(|part| !part.is_empty() && !part.starts_with("also at "))
         .collect()
 }

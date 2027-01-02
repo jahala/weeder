@@ -16,7 +16,7 @@ the test fails, so a consumer never has to guess what weeder meant.
 | the rules array | each rule a result names, once and in catalogue order, as a reporting descriptor: `id`, `shortDescription`, `fullDescription`, `defaultConfiguration.level`, and `helpUri`; after them each shape the repository declared that a result names, with `properties.origin` set to `repository` and no `helpUri`; a log with no results declares none | `tests/sarif_shape.rs::tool_component_declares_only_the_rules_its_results_name_with_their_default_levels` |
 | rule id and index | `ruleId` and the `ruleIndex` of that rule among the rules the log declares | `tests/sarif_shape.rs::result_carries_its_rule_id_and_the_index_of_that_rule_in_the_tool_component` |
 | the level mapping | block is `error`, warn is `warning`, a suppressed finding weeder honoured is `note`; under `--strict` a finding keeps its level and still carries its `suppressions` entry | `tests/sarif_shape.rs::levels_map_block_to_error_warn_to_warning_and_a_suppressed_finding_to_note` |
-| the message | `message.text` reads what was found, why it matters, then the next action, in that order | `tests/sarif_shape.rs::message_reads_what_then_why_then_next` |
+| the message | `message.text` reads what was found, why it matters, then the next action, in that order; where the result has more than one place it ends with `also at` and the others | `tests/sarif_shape.rs::message_reads_what_then_why_then_next` and `tests/one_act.rs::one_test_taken_out_of_many_files_is_one_finding_that_lists_them_all` |
 | the location | a `physicalLocation` with a repo-relative `artifactLocation.uri`, one for each place the result is about; a `scan` or `bite` result has one | `tests/sarif_shape.rs::location_is_a_repo_relative_uri_with_a_region` |
 | one act, one result | findings of a `check` that tell one act are one result: its message counts the places and `locations` holds every one, by file then line. A place whose own words differ from the others' carries them as its `message.text`, and a place another rule than `ruleId` found carries that rule as `properties.rule`. `docs/rules.md` says what makes one act | `tests/one_act.rs::one_test_taken_out_of_many_files_is_one_finding_that_lists_them_all` and `tests/one_act.rs::findings_that_say_the_same_of_many_places_are_one_and_another_act_stays_another` |
 | the region | `region.startLine`, plus `endLine` when the finding spans lines | `tests/sarif_shape.rs::location_is_a_repo_relative_uri_with_a_region` |
@@ -38,6 +38,17 @@ the test fails, so a consumer never has to guess what weeder meant.
 | the table's repeats | a finding with the same rule, why and next as a row above it prints one `see <path:line>` line in their place, naming that row; SARIF keeps every result whole | `tests/sarif_table.rs::findings_that_share_a_rule_why_and_next_print_them_once_under_the_first`, `tests/sarif_table.rs::findings_of_one_rule_that_say_different_things_each_keep_their_own_why`, `tests/sarif_table.rs::the_sarif_log_keeps_every_result_whole` and `tests/sarif_table.rs::a_conflict_block_left_in_a_change_says_why_once_on_the_command_line` |
 | the table's counts | a last line counting each level | `tests/sarif_table.rs::table_ends_with_a_count_per_level` |
 | the table holds nothing else | an empty run renders the count line alone | `tests/sarif_table.rs::an_empty_run_renders_the_count_line_and_nothing_else` |
+
+## Who sees which places
+
+One act in many places is one result, and readers differ in how much of it they show.
+
+| Reader | What it shows of the places |
+|---|---|
+| the table in a terminal | every one, the first on the row and the rest under `also` |
+| the pull request comment | every one, each a link, the rest folded under their count |
+| a program that reads the log | every one, in `locations`; take them all, because the first alone is one file of many |
+| GitHub's code scanning | one annotation, on the first place. [Its documentation](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support-for-code-scanning) says it uses the first location and ignores the rest, so the message names the others, and a person reads them there as text |
 
 ## A log, whole
 

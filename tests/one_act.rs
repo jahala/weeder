@@ -98,6 +98,15 @@ fn one_test_taken_out_of_many_files_is_one_finding_that_lists_them_all() {
         "the finding names the test and counts its files: {}",
         said(told)
     );
+    // GitHub's code scanning reads the first location of a result and no other,
+    // so the message names the rest as well, each once.
+    assert!(
+        said(told).ends_with(
+            " also at tests/test_chat.py:1, tests/test_sticker.py:1, tests/test_voice.py:1."
+        ),
+        "{}",
+        said(told)
+    );
     // Both rules that saw it are named, because a person allows each by its own.
     assert!(
         said(told).contains("T1 and T2"),
@@ -146,6 +155,7 @@ fn a_test_taken_out_of_one_file_is_one_finding_that_keeps_both_counts() {
     assert_eq!(results.len(), 1, "{}", run.output());
     assert!(said(&results[0]).contains("it declared 2 and now declares 1"));
     assert!(said(&results[0]).contains("it made 3 and now makes 1"));
+    assert!(!said(&results[0]).contains(" also at "), "it has one place");
 }
 
 #[test]

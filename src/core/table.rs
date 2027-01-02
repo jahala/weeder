@@ -5,16 +5,16 @@ use std::collections::BTreeMap;
 
 use crate::core::finding::{Finding, Level};
 use crate::core::prose::counted;
-use crate::core::sarif::{parts, rank, region, sarif_level, SarifLevel};
+use crate::core::sarif::{parts, places, rank, region, sarif_level, SarifLevel};
 use crate::core::suppress::{Suppression, SuppressionSource, MARKER, TRAILER};
 
 /// One row per finding for a terminal: level, rule, `path:line`, the what, and
 /// under it, indented beneath the rule, why it matters and what to do next,
-/// each wrapped to a readable width. A finding that tells an act done in many
-/// places names the first on its row and the others last. An allowance this run did not honour is
-/// read back under those, so nobody wonders whether weeder saw it. Block
-/// findings first, then warnings, then notes; inside a level by path then line.
-/// The last line counts each level.
+/// each wrapped to a readable width. An allowance this run did not honour is
+/// read back under those, so nobody wonders whether weeder saw it. A finding
+/// that tells an act done in many places names the first on its row and the
+/// others last. Block findings first, then warnings, then notes; inside a level
+/// by path then line. The last line counts each level.
 pub fn render(findings: &[Finding]) -> String {
     written(findings, "")
 }
@@ -186,19 +186,10 @@ struct Row {
     said: String,
 }
 
-/// Where a finding is, as `path:line`, or the path alone for a whole file.
-fn place(finding: &Finding) -> String {
-    match region(finding) {
-        Some(region) => format!("{}:{}", finding.path, region.start_line),
-        None => finding.path.clone(),
-    }
-}
-
 fn row(finding: &Finding) -> Row {
     let [what, why, next] = parts(finding);
     let line = region(finding).map(|region| region.start_line).unwrap_or(0);
-    let mut places: Vec<String> = finding.told().iter().map(place).collect();
-    places.dedup();
+    let mut places = places(finding);
     let place = places.remove(0);
     Row {
         level: sarif_level(finding.level),

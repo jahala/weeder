@@ -534,12 +534,35 @@ pub(crate) fn sarif_level(level: Level) -> SarifLevel {
     }
 }
 
-/// What was found, why it matters, then the next action, in that order.
+/// What was found, why it matters, then the next action, in that order, and
+/// after them the other places of an act done in several. `locations` holds
+/// every one, and a reader that takes a result for one place, as GitHub's code
+/// scanning does, opens the first and shows this text.
 fn message(finding: &Finding) -> String {
-    parts(finding)
+    let mut said: Vec<String> = parts(finding)
         .iter()
         .filter(|part| !part.is_empty())
-        .copied()
-        .collect::<Vec<&str>>()
-        .join(" ")
+        .map(|part| part.to_string())
+        .collect();
+    if let [_, others @ ..] = places(finding).as_slice() {
+        if !others.is_empty() {
+            said.push(format!("also at {}.", others.join(", ")));
+        }
+    }
+    said.join(" ")
+}
+
+/// Every place a finding tells, each once, as `path:line`, or the path alone
+/// for a whole file.
+pub(crate) fn places(finding: &Finding) -> Vec<String> {
+    let mut places: Vec<String> = finding
+        .told()
+        .iter()
+        .map(|one| match region(one) {
+            Some(region) => format!("{}:{}", one.path, region.start_line),
+            None => one.path.clone(),
+        })
+        .collect();
+    places.dedup();
+    places
 }
